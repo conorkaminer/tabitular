@@ -4,8 +4,9 @@ import { EditHistory } from '../static/history.mjs';
 import { DRUMS, newTrack, newDraft, fromSong, measureGrid, toSong, parseFret, enableTriplets, gridColumns, addTrack, changeMeasure, removeTrack } from '../static/editor.mjs';
 import { BANKS, defaultBank, SoundbankPlayer } from '../static/soundbanks.mjs';
 import { parse, createTbt } from './core/tabit.mjs';
-import { tempoTimeline, tempoChanges } from './core/tempo.mjs';
+import { tempoTimeline, tempoChanges, tempoMarkings, tempoMarkingsSvg } from './core/tempo.mjs';
 import { midi } from './core/midi.mjs';
+import { trackTextSvg } from './core/track-text.mjs';
 import { loadExample } from './core/sample.mjs';
 export function initializeApp() {
 const $=id=>document.getElementById(id);let song,unified=false,selected=0,playing=false,position=0,ctx,master,origin=0,scheduled=0,voices=[],muted=[],solo=[],gains=[],sequence=[],end=0,midiOut=null,outputs=[],bankChoices=[],soundbankPlayer,loading=false,playRequest=0,draft=null,editMeasure=0;
@@ -31,8 +32,9 @@ function renderScore(refreshEditor=true){
   $('view-all').setAttribute('aria-pressed',String(unified));
   score.classList.toggle('unified',unified);score.replaceChildren();
   const visibleTracks=unified?song.tracks:[selectedTrack];
+  const tempoLabels=tempoMarkings(song);
   const widths=song.bars.map(bar=>Math.max(200,...visibleTracks.map(t=>{
-    const slots=new Set([0,...t.notes.filter(n=>n.start>=bar.start&&n.start<bar.start+bar.length).map(n=>n.start-bar.start)]);
+    const slots=new Set([0,...[...t.notes,...(t.texts??[])].filter(n=>n.start>=bar.start&&n.start<bar.start+bar.length).map(n=>n.start-bar.start)]);
     return slots.size*32+40;
   })));
   if(unified&&draft)widths[editMeasure]=Math.max(widths[editMeasure],220,grid.querySelectorAll('tr:first-of-type th').length*32);
@@ -48,10 +50,10 @@ function renderScore(refreshEditor=true){
     }else score.append(system);
     song.bars.forEach((bar,i)=>{
       const m=document.createElement('div');m.className='measure';m.dataset.bar=i;m.dataset.track=trackIndex;
-      const w=widths[i],height=t.strings*21+42;m.style.width=w*zoom+'px';
-      let svg=`<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="Measure ${i+1}"><text x="0" y="14" class="num">${String(i+1).padStart(2,'0')}${bar.flags&2?'  𝄆':''}${bar.flags&4?'  repeat ×'+bar.repeats:''}</text>`;for(let j=0;j<t.strings;j++){let y=36+(t.strings-1-j)*21;svg+=`<line x1="20" x2="${w}" y1="${y}" y2="${y}" stroke="#cbd0c5"/><text x="0" y="${y+4}" font-size="10">${t.drums?'':noteName(t.pitches[j])}</text>`;}for(const n of t.notes.filter(n=>n.start>=bar.start&&n.start<bar.start+bar.length)){const x=30+(n.start-bar.start)/bar.length*(w-40),y=36+(t.strings-1-n.string)*21;svg+=`<text class="fret" x="${x}" y="${y+4}" text-anchor="middle">${n.fret}</text>`;if(n.effect)svg+=`<text x="${x+6}" y="${y-6}" font-size="8">${n.effect.replaceAll('&','&amp;').replaceAll('<','&lt;')}</text>`;}svg+=`<line class="cursor" x1="30" x2="30" y1="24" y2="${height-12}" visibility="hidden"/></svg>`;
-      const labels=tempoChanges(song).filter(c=>c.start>=bar.start&&c.start<bar.start+bar.length);
-      for(const c of labels)svg=svg.replace('</svg>',`<text x="${30+(c.start-bar.start)/bar.length*(w-40)}" y="25" font-size="9">♩=${c.value}</text></svg>`);
+      const w=widths[i],top=t.texts?.some(text=>text.line==='top')?20:0,bottom=t.texts?.some(text=>text.line==='bottom')?20:0,height=t.strings*21+42+top+bottom;m.style.width=w*zoom+'px';
+      let svg=`<svg viewBox="0 0 ${w} ${height}" role="img" aria-label="Measure ${i+1}"><text x="0" y="14" class="num">${String(i+1).padStart(2,'0')}${bar.flags&2?'  𝄆':''}${bar.flags&4?'  repeat ×'+bar.repeats:''}</text>`;for(let j=0;j<t.strings;j++){let y=36+top+(t.strings-1-j)*21;svg+=`<line x1="20" x2="${w}" y1="${y}" y2="${y}" stroke="#cbd0c5"/><text x="0" y="${y+4}" font-size="10">${t.drums?'':noteName(t.pitches[j])}</text>`;}for(const n of t.notes.filter(n=>n.start>=bar.start&&n.start<bar.start+bar.length)){const x=30+(n.start-bar.start)/bar.length*(w-40),y=36+top+(t.strings-1-n.string)*21;svg+=`<text class="fret" x="${x}" y="${y+4}" text-anchor="middle">${n.fret}</text>`;if(n.effect)svg+=`<text x="${x+6}" y="${y-6}" font-size="8">${n.effect.replaceAll('&','&amp;').replaceAll('<','&lt;')}</text>`;}svg+=`<line class="cursor" x1="30" x2="30" y1="24" y2="${height-12}" visibility="hidden"/></svg>`;
+      svg=svg.replace('</svg>',tempoMarkingsSvg(tempoLabels,bar,w)+'</svg>');
+      svg=svg.replace('</svg>',trackTextSvg(t,bar,w,40,36+top+t.strings*21+4)+'</svg>');
       m.innerHTML=svg;
       m.querySelector('svg').setAttribute('aria-label',instrument(t)+' '+(trackIndex+1)+', measure '+(i+1));
       m.onclick=e=>{
@@ -183,6 +185,13 @@ function renderEditor(){
     td.append(input);tempoRow.append(td);
   }
   table.append(tempoRow);
+  const appendTextRow=line=>{
+    if(!(track.texts??[]).some(text=>text.line===line&&text.start>=bar.start&&text.start<bar.start+bar.length))return;
+    const row=document.createElement('tr'),label=document.createElement('th');row.className='track-text-row';label.textContent=line==='top'?'Top':'Text';row.append(label);
+    for(const {step} of columns){const cell=document.createElement('td');cell.textContent=(track.texts??[]).filter(text=>text.line===line&&text.space===step).map(text=>text.text).join('');row.append(cell);}
+    table.append(row);
+  };
+  appendTextRow('top');
   const order=track.drums?track.pitches.map((_,i)=>i):track.pitches.map((_,i)=>i).reverse();
   for(const string of order){
     const tr=document.createElement('tr'),label=document.createElement('th');label.textContent=track.drums?(draft.source?'Drum row '+(string+1):DRUMS[string].label):noteName(track.pitches[string]);tr.append(label);
@@ -204,6 +213,7 @@ function renderEditor(){
     }
     table.append(tr);
   }
+  appendTextRow('bottom');
   $('note-grid').replaceChildren(table);
 }
 $('new-tab').onclick=()=>{try{$('restore-draft').hidden=!localStorage.getItem(DRAFT_KEY);}catch{$('restore-draft').hidden=true;}$('new-dialog').showModal();};

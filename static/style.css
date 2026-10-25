@@ -178,3 +178,5 @@ body.workspace-open{height:100dvh;overflow:hidden}
  .view-menu{justify-content:flex-start;gap:8px}
  .view-menu .zoom-controls input{width:80px}
 }
+
+.note-grid .track-text-row td{background:none;text-align:center;white-space:pre;font:12px monospace;color:var(--green)}

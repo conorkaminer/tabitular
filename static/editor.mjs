@@ -67,6 +67,7 @@ export function enableTriplets(draft) {
     track.times=refined;
     track.grid=track.grid.map(row=>row.flatMap(fret=>[fret,null,null]));
     if(track.rawRows)track.rawRows=track.rawRows.flatMap(row=>[row,Array(20).fill(0),Array(20).fill(0)]);
+    if(track.texts)track.texts=track.texts.map(text=>({...text,space:text.space*3}));
     if(track.notes)track.notes=track.notes.map(note=>({...note,space:note.space*3}));
     if(track.changes)track.changes=track.changes.map(change=>({...change,space:change.space*3}));
   }
@@ -76,7 +77,7 @@ export function gridColumns(draft,index,track,spacing) {
   const bar=measureGrid(draft,index),times=track.times??Array.from({length:track.grid[0].length+1},(_,i)=>i);
   return times.slice(0,-1).map((time,step)=>({time,step})).filter(({time,step})=>{
     const offset=time-bar.start,beat=offset/spacing;
-    return offset>=-1e-8&&offset<bar.length-1e-8&&(Math.abs(beat-Math.round(beat))<1e-8||track.grid.some(row=>row[step]!=null)||draft.tracks.some(t=>(t.changes??[]).some(c=>c.effect===3&&Math.abs(c.start-time)<1e-8)));
+    return offset>=-1e-8&&offset<bar.length-1e-8&&(Math.abs(beat-Math.round(beat))<1e-8||(track.texts??[]).some(text=>text.space===step)||track.grid.some(row=>row[step]!=null)||draft.tracks.some(t=>(t.changes??[]).some(c=>c.effect===3&&Math.abs(c.start-time)<1e-8)));
   });
 }
 
@@ -115,7 +116,7 @@ export function changeMeasure(draft,index,remove=false) {
       const next=times.findIndex(t=>t>boundary+1e-8);
       if(next>0&&Math.abs(times[next-1]-boundary)>1e-8){
         times.splice(next,0,boundary);track.grid.forEach(row=>row.splice(next,0,null));track.rawRows?.splice(next,0,Array(20).fill(0));
-        for(const set of [track.notes,track.changes])for(const item of set??[])if(item.space>=next)item.space++;
+        for(const set of [track.notes,track.changes,track.texts])for(const item of set??[])if(item.space>=next)item.space++;
       }
     }
     const a=times.findIndex(t=>Math.abs(t-start)<1e-8),b=remove?times.findIndex(t=>Math.abs(t-end)<1e-8):a;
@@ -123,7 +124,7 @@ export function changeMeasure(draft,index,remove=false) {
     track.grid.forEach(row=>row.splice(a,b-a,...Array(count).fill(null)));
     track.rawRows?.splice(a,b-a,...Array.from({length:count},()=>Array(20).fill(0)));
     track.times=[...times.slice(0,a),...Array.from({length:count},(_,i)=>start+i*length/count),...times.slice(b).map(t=>t+(remove?-length:length))];
-    for(const key of ['notes','changes'])if(track[key])track[key]=track[key].filter(n=>!remove||n.space<a||n.space>=b).map(n=>{const space=n.space>=b?n.space+delta:n.space;return {...n,space,start:track.times[space]};});
+    for(const key of ['notes','changes','texts'])if(track[key])track[key]=track[key].filter(n=>!remove||n.space<a||n.space>=b).map(n=>{const space=n.space>=b?n.space+delta:n.space;return {...n,space,start:track.times[space]};});
   }
   bars.splice(index,remove?1:0,...(remove?[]:[{start,length,flags:0,repeats:0}]));
   let position=0;for(const bar of bars){bar.start=position;position+=bar.length;}

@@ -79,7 +79,7 @@ def parse(data, filename='Untitled.tbt'):
         times=[0.0]
         for p in range(s):
             a,c=timing[i][p*2:p*2+2]; times.append(times[-1]+(a/c if a and c else 1))
-        notes=[]; active={}
+        notes=[]; texts=[]; active={}
         for p in range(s):
             row=rawnotes[i][p*20:p*20+20]
             if fields['program'][i]&128 and any(row[:count]):
@@ -96,13 +96,15 @@ def parse(data, filename='Untitled.tbt'):
                     notes.append(note); active[j]=note
                     if x==17: note['muted']=True
                 elif x==18: notes.append(dict(space=p,start=times[p],duration=0,string=j,fret='*',pitch=0,effect=''))
+            for line,slot in [('top',17),('bottom',18)]:
+                if row[slot]: texts.append(dict(space=p,start=times[p],line=line,text=bytes([row[slot]]).decode('cp1252',errors='replace')))
             if row[16] and v<=0x70:
                 effect={84:3,116:3,73:4,86:5,80:6,67:7,82:8}.get(row[16])
                 if effect: changes[i].append(dict(space=p,effect=effect,value=row[19]+(250 if row[16]==116 else 0)))
         for c in changes[i]: c['start']=times[min(c['space'],s)]
         if any(x['effect'] for x in notes): warnings.add('String articulations are shown; playback uses the underlying fretted notes.')
         if any(c['effect'] in (1,2,9,10) for c in changes[i]): warnings.add('Stroke, modulation and pitch-bend changes are not yet synthesized.')
-        tracks.append(dict(index=i,name=('Drums' if drums[i] else 'Guitar')+' '+str(i+1),strings=count,pitches=pitches[:count],program=fields['program'][i]&127,volume=fields['volume'][i],pan=fields['pan'][i],drums=bool(drums[i]),notes=notes,changes=changes[i],length=times[-1]))
+        tracks.append(dict(index=i,name=('Drums' if drums[i] else 'Guitar')+' '+str(i+1),strings=count,pitches=pitches[:count],program=fields['program'][i]&127,volume=fields['volume'][i],pan=fields['pan'][i],drums=bool(drums[i]),notes=notes,texts=texts,changes=changes[i],length=times[-1]))
     return dict(**info,filename=filename,tempo=u16(46) or data[4],tracks=tracks,bars=bars,length=max(t['length'] for t in tracks),warnings=sorted(warnings))
 
 def vlq(n):

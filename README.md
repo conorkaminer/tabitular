@@ -4,6 +4,8 @@ A React and TypeScript app for viewing `.tbt` files, playing tablature with bund
 
 Choose **All tracks** above the score for a unified view: tracks stack vertically and measures run horizontally with shared bar widths. Zoom, click-to-seek, and draft editing work in either view. Choose **Single track** to return to the individual part.
 
+Imported track text appears above and below the tablature at its original musical position, including in the selected measure’s editing grid. Text is preserved when saving, subdividing into triplets, or inserting and removing measures.
+
 Choose quarter, eighth, or sixteenth **triplets** from the Compose **Grid** menu. Straight and triplet notes can share a measure; their timing is preserved in playback, browser drafts, `.tbt` downloads, and MIDI exports.
 
 Use **Undo** and **Redo** in the Compose toolbar to restore edits to notes, drums, tempo, tuning, instruments, tracks, and measures. Keyboard shortcuts: **Cmd/Ctrl+Z** to undo, **Cmd/Ctrl+Shift+Z** or **Ctrl+Y** to redo. History keeps the last 100 edits for the current composition and resets when you create, open, or restore a draft. Undo and redo also update the browser-saved draft.

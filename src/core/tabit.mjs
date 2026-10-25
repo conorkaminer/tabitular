@@ -1,5 +1,6 @@
 import { Reader, concat, number, stringBytes, compress, crc32 } from './binary.mjs';
 const standard = [40,45,50,55,59,64,69,74];
+const textDecoder = new TextDecoder('windows-1252');
 const signed = x => x > 127 ? x - 256 : x;
 export async function parse(input, filename = 'Untitled.tbt', editable = false) {
   const data = new Uint8Array(input);
@@ -56,7 +57,7 @@ export async function parse(input, filename = 'Untitled.tbt', editable = false) 
       correction=(next-elapsed)-increment;elapsed=next;
       times.push(Math.abs(elapsed-Math.round(elapsed))<1e-8?Math.round(elapsed):elapsed);
     }
-    const notes=[];const active=new Map();
+    const notes=[],texts=[];const active=new Map();
     for(let p=0;p<s;p++){
       const row=rawnotes[i].subarray(p*20,p*20+20);
       if(fields.program[i]&128&&row.subarray(0,count).some(Boolean)){for(const note of active.values())note.duration=times[p]-note.start;active.clear();}
@@ -69,12 +70,13 @@ export async function parse(input, filename = 'Untitled.tbt', editable = false) 
           if(x===17)note.muted=true;notes.push(note);active.set(j,note);
         }else if(x===18)notes.push({space:p,start:times[p],duration:0,string:j,fret:'*',pitch:0,effect:''});
       }
+      for(const [line,slot] of [['top',17],['bottom',18]])if(row[slot])texts.push({space:p,start:times[p],line,text:textDecoder.decode(row.subarray(slot,slot+1))});
       if(row[16]&&v<=0x70){const effect={84:3,116:3,73:4,86:5,80:6,67:7,82:8}[row[16]];if(effect)changes[i].push({space:p,effect,value:row[19]+(row[16]===116?250:0)});}
     }
     for(const c of changes[i])c.start=times[Math.min(c.space,s)];
     if(notes.some(x=>x.effect))warnings.add('String articulations are shown; playback uses the underlying fretted notes.');
     if(changes[i].some(c=>[1,2,9,10].includes(c.effect)))warnings.add('Stroke, modulation and pitch-bend changes are not yet synthesized.');
-    return {...(editable?{times,cutAll:Boolean(fields.program[i]&128)}:{}),index:i,name:(drums[i]?'Drums':'Guitar')+' '+(i+1),strings:count,pitches:pitches.slice(0,count),program:fields.program[i]&127,volume:fields.volume[i],pan:fields.pan[i],drums:Boolean(drums[i]),notes,changes:changes[i],length:times.at(-1)};
+    return {...(editable?{times,cutAll:Boolean(fields.program[i]&128)}:{}),index:i,name:(drums[i]?'Drums':'Guitar')+' '+(i+1),strings:count,pitches:pitches.slice(0,count),program:fields.program[i]&127,volume:fields.volume[i],pan:fields.pan[i],drums:Boolean(drums[i]),notes,texts,changes:changes[i],length:times.at(-1)};
   });
   return {...(editable?{encoding:{header:Array.from(data.subarray(0,64)),metadata:Array.from(m.data),prefix:Array.from(b.data.subarray(0,notesOffset)),suffix:Array.from(b.data.subarray(notesEnd)),rawnotes:rawnotes.map(r=>Array.from(r)),fieldOffset,tuningOffset,programOffset:fieldOffset+n,transposeOffset:fieldOffset+n*(v>=0x71?7:4)}}:{}),...info,filename,tempo:header.getUint16(46,true)||data[4],tracks,bars,length:Math.max(...tracks.map(t=>t.length)),warnings:[...warnings].sort()};
 }
@@ -95,8 +97,17 @@ function timingBytes(track) {
   }
   return runs(raw);
 }
+function writeTrackTexts(raw,track){
+  if(!track.texts)return; // Older browser drafts retain their original text bytes.
+  for(let p=0;p<raw.length/20;p++)raw[p*20+17]=raw[p*20+18]=0;
+  for(const text of track.texts){
+    const space=integer(text.space,0,raw.length/20-1,'Text position'),bytes=stringBytes(text.text).subarray(2);
+    if(bytes.length!==1||!bytes[0]||!['top','bottom'].includes(text.line))throw Error('Track text needs one character on the top or bottom line.');
+    raw[space*20+(text.line==='top'?17:18)]=bytes[0];
+  }
+}
 function writeLegacyTempos(raw,track){
-  for(let p=0;p<raw.length/20;p++)if([84,116].includes(raw[p*20+16]))raw.fill(0,p*20+16,p*20+20);
+  for(let p=0;p<raw.length/20;p++)if([84,116].includes(raw[p*20+16]))raw[p*20+16]=raw[p*20+19]=0;
   for(const c of track.changes??[])if(c.effect===3){
     const space=integer(c.space,0,raw.length/20-1,'Tempo position'),value=integer(c.value,30,500,'Tempo change');
     if(raw[space*20+16])throw Error('A different effect already occupies this tempo position.');
@@ -158,6 +169,7 @@ async function createImportedTbt(draft){
     // Store the effective tuning, folding the original transpose into each string.
     meta[encoding.transposeOffset+shift+i]=0;
     track.pitches.forEach((pitch,j)=>{meta[encoding.tuningOffset+shift+i*8+j]=(integer(pitch,0,127,'Open string pitch')-standard[j])&255;});
+    writeTrackTexts(rows,track);
     if(header[3]<=0x70)writeLegacyTempos(rows,track);
     return runs(rows);
   });
@@ -182,10 +194,10 @@ export async function createTbt(draft){
     t.grid.forEach((row,string)=>{
       if(!Array.isArray(row)||row.length!==spaces)throw Error('Invalid measure length');
       row.forEach((fret,step)=>{if(fret!==null)raw[step*20+string]=fret==='x'?17:fret==='*'?18:128+integer(fret,0,99,'Fret / drum note');});
-    });writeLegacyTempos(raw,t);return {...t,raw};
+    });writeTrackTexts(raw,t);writeLegacyTempos(raw,t);return {...t,raw};
   });
   const n=tracks.length, repeat=value=>Array(n).fill(value);
-  const fields=[tracks.map(t=>t.pitches.length),tracks.map(t=>t.program),repeat(28),repeat(96),repeat(0),repeat(0),repeat(0),repeat(0),repeat(64),repeat(99),tracks.map(t=>+Boolean(t.drums)),tracks.map(t=>t.drums?9:255),repeat(0),repeat(0)];
+  const fields=[tracks.map(t=>t.pitches.length),tracks.map(t=>t.program),repeat(28),repeat(96),repeat(0),repeat(0),repeat(0),repeat(0),repeat(64),repeat(99),tracks.map(t=>+Boolean(t.drums)),tracks.map(t=>t.drums?9:255),tracks.map(t=>+t.raw.some((x,i)=>i%20===17&&x!==0)),tracks.map(t=>+t.raw.some((x,i)=>i%20===18&&x!==0))];
   const meta=concat(...tracks.map(()=>number(spaces,4)),...fields,...tracks.map(t=>standard.map((p,j)=>((t.pitches[j]??p)-p)&255)),tracks.map(t=>+Boolean(t.drums)),...['title','artist','album','transcriber','comment'].map(k=>stringBytes(draft[k]??'')));
   const body=concat(...Array.from({length:measures},()=>Uint8Array.of(16,0,0,0,0,0)),...tracks.map(t=>runs(t.raw)),...(draft.gridScale===3?tracks.map(timingBytes):[]));
   const metadata=await compress(meta), payload=concat(metadata,await compress(body)),header=new Uint8Array(64);
@@ -206,18 +218,18 @@ async function createStructuredTbt(draft){
   }
   const defaults={mutedProgram:28,volume:96,modulation:0,pitchBend:0,transpose:0,bank:0,reverb:0,chorus:0,pan:64,highest:99,midiNumbers:0,channel:255,top:0,bottom:0};
   const fieldBytes=names.map(name=>concat(...tracks.map(t=>{
-    const values={strings:t.pitches.length,program:t.program|(t.cutAll?128:0),transpose:0,volume:t.volume??96,pan:t.pan??64,midiNumbers:+t.drums,channel:t.drums?9:255};
+    const values={strings:t.pitches.length,program:t.program|(t.cutAll?128:0),transpose:0,volume:t.volume??96,pan:t.pan??64,midiNumbers:+t.drums,channel:t.drums?9:255,...(t.texts?{top:+t.texts.some(text=>text.line==='top'),bottom:+t.texts.some(text=>text.line==='bottom')}:{})};
     const value=name in values?values[name]:(fields[name]?.[t.sourceIndex]??defaults[name]);return number(value,name==='pitchBend'?2:1);
   })));
   const meta=concat(...tracks.map(t=>number(integer(t.grid[0].length,1,32000,'Track length'),4)),...fieldBytes,...tracks.map(t=>standard.map((p,j)=>((t.pitches[j]??p)-p)&255)),tracks.map(t=>+t.drums),...['title','artist','album','transcriber','comment'].map(k=>stringBytes(draft[k]??draft.source?.[k]??'')));
   const raw=tracks.map(t=>{
     const rows=new Uint8Array(t.grid[0].length*20);t.rawRows?.forEach((r,i)=>rows.set(r,i*20));
     // Track changes are emitted below, not duplicated as legacy row effects.
-    for(let i=0;i<t.grid[0].length;i++)rows.fill(0,i*20+16,i*20+20);
+    for(let i=0;i<t.grid[0].length;i++)rows[i*20+16]=rows[i*20+19]=0;
     t.grid.forEach((row,string)=>row.forEach((fret,step)=>{
       rows[step*20+string]=fret===null?0:fret==='x'?17:fret==='*'?18:128+integer(fret,0,127,'Fret / drum note');
       if(fret===null||fret==='*')rows[step*20+8+string]=0;
-    }));return runs(rows);
+    }));writeTrackTexts(rows,t);return runs(rows);
   });
   const changes=tracks.map(t=>{let previous=0;const bytes=concat(...[...(t.changes??[])].sort((a,b)=>a.space-b.space).map(c=>{const delta=c.space-previous;previous=c.space;return concat(number(delta,2),number(c.effect,2),number(0,2),number(c.value,2));}));return concat(number(bytes.length,4),bytes);});
   const bars=draft.source?.bars??Array.from({length:draft.measures},()=>({length:16,flags:0,repeats:0}));
