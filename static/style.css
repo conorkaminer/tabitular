@@ -29,16 +29,13 @@ header #new-tab{margin-left:auto}header .button{margin-left:0}dialog{border:1px 
 /* Unified score: one shared horizontal timeline, one row per track. */
 .score-head{gap:16px;flex-wrap:wrap}
 .score-options{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-.view-controls{display:flex;border:1px solid var(--line);border-radius:7px;padding:3px;gap:3px}
-.view-controls button{border:0;padding:7px 11px;font-size:12px}
-.view-controls button[aria-pressed=true]{background:var(--green);color:white}
-#score.unified{position:relative;padding-right:0;padding-bottom:12px;max-height:650px}
+#score{position:relative;padding-right:0;padding-bottom:12px;max-height:650px}
 .score-track{width:max-content;min-width:100%;border-bottom:1px solid var(--line);padding:12px 0 18px}
 .score-track:last-child{border-bottom:0}
 .score-track-label{position:sticky;left:0;display:block;max-width:100%;margin-bottom:12px;padding:7px 10px;background:var(--paper);font-size:12px;z-index:1}
 .score-track-label[aria-pressed=true]{color:var(--green);border-color:#8fa881;background:#edf3e7}
-#score.unified .system{flex-wrap:nowrap;gap:0;align-items:flex-start}
-#score.unified .measure{max-width:none;min-width:0}
+#score .system{flex-wrap:nowrap;gap:0;align-items:flex-start}
+#score .measure{max-width:none;min-width:0}
 @media(max-width:800px){.score-options{align-items:flex-start}.score-track-label{font-size:11px}}
 .note-grid input[type=number]{width:32px;font-size:11px;appearance:textfield;-moz-appearance:textfield}
 .note-grid input[type=number]::-webkit-inner-spin-button,.note-grid input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
@@ -74,7 +71,7 @@ body.workspace-open{height:100dvh;overflow:hidden}
 .compose-settings p{font-size:11px}
 #draft-status:empty{display:none}
 .workspace-open .zoom-controls{margin-bottom:8px;flex-shrink:0}
-.workspace-open #score,.workspace-open #score.unified{flex:1;min-height:120px;max-height:none;overflow:auto;overscroll-behavior:contain}
+.workspace-open #score{flex:1;min-height:120px;max-height:none;overflow:auto;overscroll-behavior:contain}
 .workspace-open #notice{flex-shrink:0;margin:6px 2px 0;font-size:10px;max-height:34px;overflow:auto}
 
 .score-focused header,.score-focused .intro,.score-focused #tuning{display:none}
@@ -171,7 +168,6 @@ body.workspace-open{height:100dvh;overflow:hidden}
 
 /* One persistent home for score display controls. */
 .view-menu{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;flex-shrink:0;padding:8px 0;margin-bottom:10px;border-bottom:1px solid var(--line)}
-.view-menu .view-controls{flex-shrink:0}
 .workspace-open .view-menu .zoom-controls{display:flex;margin:0;gap:7px}
 .view-menu #focus-score{width:32px;height:32px;padding:6px;flex-shrink:0}
 @media(max-width:800px){

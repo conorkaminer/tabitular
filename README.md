@@ -2,7 +2,7 @@
 
 A React and TypeScript app for viewing `.tbt` files, playing tablature with bundled instrument samples, creating scores, and exporting `.tbt` and MIDI files. File processing runs in your browser, so the same build works on GitHub Pages and a local server. Opened files are not uploaded.
 
-Choose **All tracks** above the score for a unified view: tracks stack vertically and measures run horizontally with shared bar widths. Zoom, click-to-seek, and draft editing work in either view. Choose **Single track** to return to the individual part.
+All tracks appear together with measures aligned across rows. Select a track to edit it while keeping the other tracks visible.
 
 Imported track text appears above and below the tablature at its original musical position, including in the selected measure’s editing grid. Text is preserved when saving, subdividing into triplets, or inserting and removing measures.
 
