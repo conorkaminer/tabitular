@@ -19,6 +19,7 @@ function context() {
 const localFetch = async url => ({ok:true,json:async()=>JSON.parse(await readFile(new URL('./public/'+url.replace(/^\//,''),import.meta.url),'utf8'))});
 
 test('.tbt file programs map to distinct guitar, bass, and drum banks',()=>{
+  assert.equal(defaultBank({program:28}),'electric_guitar_muted');
   assert.equal(defaultBank({program:30}),'distortion_guitar');
   assert.equal(defaultBank({program:34}),'electric_bass_pick');
   assert.equal(defaultBank({program:33}),'electric_bass_finger');
@@ -28,7 +29,7 @@ test('.tbt file programs map to distinct guitar, bass, and drum banks',()=>{
   assert.equal(nearestPitch(26,[27,28],true),null);
 });
 
-test('all six local banks contain valid MP3 frames and GM drum coverage',async()=>{
+test('all local banks contain valid MP3 frames and GM drum coverage',async()=>{
   for(const name of Object.keys(BANKS)){
     const data=await (await localFetch('/soundbanks/'+name+'.json')).json();
     assert.ok(Object.keys(data).length>=61);
@@ -59,4 +60,16 @@ test('failed loads can be retried',async()=>{
   let fails=true;const player=new SoundbankPlayer(context(),async url=>fails?{ok:false}:localFetch(url));
   await assert.rejects(player.decode('distortion_guitar',40));fails=false;
   assert.ok((await player.decode('distortion_guitar',40)).buffer);
+});
+
+test('instrument changes apply on the beat and resolve after seeking backwards', async () => {
+  const track = {program:30, changes:[{start:4,effect:4,value:27},{start:6,effect:3,value:90}],
+    notes:[{start:0,pitch:40},{start:4,pitch:42}]};
+  assert.equal(defaultBank(track,7),'electric_guitar_clean');
+  assert.equal(defaultBank(track,3),'distortion_guitar');
+  const player = new SoundbankPlayer(context());
+  const jobs = [];
+  player.decode = async (...args) => jobs.push(args);
+  await player.prepare([track],[]);
+  assert.deepEqual(jobs,[['distortion_guitar',40],['electric_guitar_clean',42]]);
 });

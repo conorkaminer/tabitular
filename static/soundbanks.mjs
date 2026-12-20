@@ -2,19 +2,33 @@
 export const BANKS = {
   distortion_guitar: { label: 'Distortion guitar', program: 30 },
   overdriven_guitar: { label: 'Overdriven guitar', program: 29 },
+  electric_guitar_muted: { label: 'Muted electric guitar', program: 28 },
   electric_guitar_clean: { label: 'Clean electric guitar', program: 27 },
   electric_bass_pick: { label: 'Electric bass · pick', program: 34 },
   electric_bass_finger: { label: 'Electric bass · finger', program: 33 },
   percussion: { label: 'Standard drum kit', drums: true },
 };
 
-export function defaultBank(track) {
+export function programAt(track, start) {
+  let program = track.program, latest = -Infinity;
+  for (const change of track.changes ?? []) {
+    if (change.effect === 4 && change.start <= start && change.start >= latest) {
+      latest = change.start;
+      program = change.value & 127;
+    }
+  }
+  return program;
+}
+
+export function defaultBank(track, start) {
+  const program = start === undefined ? track.program : programAt(track, start);
   if (track.drums) return 'percussion';
-  if (track.program === 30) return 'distortion_guitar';
-  if (track.program === 29) return 'overdriven_guitar';
-  if (track.program >= 24 && track.program <= 31) return 'electric_guitar_clean';
-  if (track.program === 34) return 'electric_bass_pick';
-  if (track.program >= 32 && track.program <= 39) return 'electric_bass_finger';
+  if (program === 30) return 'distortion_guitar';
+  if (program === 29) return 'overdriven_guitar';
+  if (program === 28) return 'electric_guitar_muted';
+  if (program >= 24 && program <= 31) return 'electric_guitar_clean';
+  if (program === 34) return 'electric_bass_pick';
+  if (program >= 32 && program <= 39) return 'electric_bass_finger';
   return null;
 }
 
@@ -73,9 +87,9 @@ export class SoundbankPlayer {
   async prepare(tracks, choices) {
     const jobs = new Map();
     tracks.forEach((track, i) => {
-      const name = choices[i] || defaultBank(track);
-      if (!name) return;
       for (const note of track.notes) {
+        const name = choices[i] || defaultBank(track, note.start);
+        if (!name) continue;
         if (note.fret !== '*') jobs.set(name + ':' + note.pitch, [name, note.pitch]);
       }
     });

@@ -16,6 +16,13 @@ export function midi(song){
     const ch=t.drums?9:channels[t.index];
     events.push([0,[0xc0|ch,t.program]],[0,[0xb0|ch,7,Math.min(127,t.volume)]]);
     for(const [bar,at] of sequence){
+      for(const c of t.changes){
+        if(c.start<bar.start||c.start>=bar.start+bar.length)continue;
+        const tick=round((at+c.start-bar.start)*120),v=c.value;
+        if(c.effect===3&&v)events.push([tick,tempo(v)]);
+        else if(c.effect===4)events.push([tick,[0xc0|ch,v&127]]);
+        else if([5,6,7,8].includes(c.effect))events.push([tick,[0xb0|ch,{5:7,6:10,7:93,8:91}[c.effect],Math.min(127,v)]]);
+      }
       for(const note of t.notes){
         if(note.fret==='*'||note.start<bar.start||note.start>=bar.start+bar.length)continue;
         const start=at+note.start-bar.start,last=sequence.at(-1);
@@ -23,13 +30,6 @@ export function midi(song){
         if(note.muted)duration=Math.min(duration,.14);
         const pitch=Math.max(0,Math.min(127,note.pitch));
         events.push([round(start*120),[0x90|ch,pitch,90]],[round((start+Math.max(.01,duration))*120),[0x80|ch,pitch,0]]);
-      }
-      for(const c of t.changes){
-        if(c.start<bar.start||c.start>=bar.start+bar.length)continue;
-        const tick=round((at+c.start-bar.start)*120),v=c.value;
-        if(c.effect===3&&v)events.push([tick,tempo(v)]);
-        else if(c.effect===4)events.push([tick,[0xc0|ch,v&127]]);
-        else if([5,6,7,8].includes(c.effect))events.push([tick,[0xb0|ch,{5:7,6:10,7:93,8:91}[c.effect],Math.min(127,v)]]);
       }
     }
   }
