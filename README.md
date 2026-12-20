@@ -20,6 +20,8 @@ pnpm dev
 ```
 
 Open the URL Vite prints. Python is not needed for normal app use. Use a current browser supporting CompressionStream and DecompressionStream.
+Run `pnpm format` to format the frontend and JavaScript tests with Biome. Use `pnpm format:check` to check formatting without writing files and `pnpm lint` to run the recommended correctness rules.
+
 
 ## Local production server
 

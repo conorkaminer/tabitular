@@ -26,6 +26,8 @@ jobs:
         with:
           python-version: '3.x'
       - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
       - run: pnpm test
       - run: python3 -m unittest -v
       - run: pnpm build
