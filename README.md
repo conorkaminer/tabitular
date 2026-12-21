@@ -50,10 +50,13 @@ Vite emits relative asset URLs (`base: './'`), so the same `dist` works at `/`, 
 
 - `src/core/binary.mjs`: bounded compression, binary reading, Windows-1252 text, and checksums.
 - `src/core/tabit.mjs`: browser `.tbt` file reader (versions 1.6–2.0) and fixed-grid writer.
-- `src/core/midi.mjs`: MIDI serialization, including repeats and supported effects.
-- `src/core/sample.mjs`: bundled example and optional local sample configuration.
-- `static/editor.mjs` and `static/soundbanks.mjs`: score editing and sample playback.
-- `src/app-controller.ts`: UI orchestration; `public/`: assets copied into the build.
+- `src/core/sequence.mjs` expands repeats for playback and MIDI export. The scheduler and score view rely on notes sorted by start time, as produced by the parser and `toSong`.
+- `src/core/tempo.mjs` converts between score positions and seconds. `src/core/midi.mjs` writes MIDI events.
+- `static/editor.mjs`, `static/keyboard.mjs` and `src/core/selection.mjs` handle score edits, note movement and clipboard ranges without DOM dependencies.
+- `src/session.ts` holds the editable draft, the derived song and mixer settings. `src/app-controller.ts` coordinates edits, rendering and playback.
+- `src/ui/` contains the score, grid, mixer, keyboard shortcuts, file controls and browser draft handling. `static/history.mjs` manages undo and redo snapshots.
+- `src/playback/` schedules notes and routes them to Web MIDI, the synthesizer or `static/soundbanks.mjs` for sample playback.
+- `src/core/sample.mjs` loads the example. `public/` contains assets copied into the build.
 - `tbt.py` and `server.py`: optional Python API and local hosting.
 
 Opened files are ready to edit: select a measure, change notes in the grid, and download the edited `.tbt` or MIDI. Imported scores preserve their original bar layout, timing, repeats, metadata, and track settings; adding tracks and measures is available for new compositions. New compositions use fixed 4/4 time and one tempo; guitar articulations are displayed but not modeled in playback. Browser drafts are separate for each origin (local and GitHub Pages); download `.tbt` files to move between them.

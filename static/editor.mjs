@@ -59,11 +59,31 @@ export function measureGrid(draft, index) {
   const bar = draft.source?.bars[index];
   return bar ? { start: bar.start, length: bar.length } : { start: index * 16, length: 16 };
 }
+function trackTimes(track) {
+  return track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+}
+
+function draftLength(draft) {
+  return draft.source?.length ?? draft.measures * 16;
+}
+
+function draftBars(draft) {
+  return (
+    draft.source?.bars ??
+    Array.from({ length: draft.measures }, (_, i) => ({
+      start: i * 16,
+      length: 16,
+      flags: 0,
+      repeats: 0,
+    }))
+  );
+}
+
 export function toSong(draft) {
-  const length = draft.source?.length ?? draft.measures * 16;
+  const length = draftLength(draft);
   const tracks = draft.tracks.map((track, index) => {
     const notes = [],
-      times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+      times = trackTimes(track);
     const effects = new Map((track.notes ?? []).map((n) => [n.space + ':' + n.string, n.effect]));
     track.grid.forEach((row, string) => {
       let previous;
@@ -126,14 +146,7 @@ export function toSong(draft) {
     tempo: draft.tempo,
     tracks,
     length,
-    bars:
-      draft.source?.bars ??
-      Array.from({ length: draft.measures }, (_, i) => ({
-        start: i * 16,
-        length: 16,
-        flags: 0,
-        repeats: 0,
-      })),
+    bars: draftBars(draft),
     warnings: draft.source?.warnings ?? [],
   };
 }
@@ -152,7 +165,7 @@ export function enableTriplets(draft) {
   if (draft.tracks.some((track) => track.grid[0].length * 3 > 32000))
     throw Error('This track is too long to subdivide into triplets.');
   for (const track of draft.tracks) {
-    const times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+    const times = trackTimes(track);
     const refined = [];
     for (let i = 0; i < times.length - 1; i++)
       for (let j = 0; j < 3; j++) refined.push(times[i] + ((times[i + 1] - times[i]) * j) / 3);
@@ -169,25 +182,26 @@ export function enableTriplets(draft) {
   draft.gridScale = 3;
 }
 export function gridColumns(draft, index, track, spacing) {
-  const bar = measureGrid(draft, index),
-    times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
-  return times
-    .slice(0, -1)
-    .map((time, step) => ({ time, step }))
-    .filter(({ time, step }) => {
-      const offset = time - bar.start,
-        beat = offset / spacing;
-      return (
-        offset >= -1e-8 &&
-        offset < bar.length - 1e-8 &&
-        (Math.abs(beat - Math.round(beat)) < 1e-8 ||
-          (track.texts ?? []).some((text) => text.space === step) ||
-          track.grid.some((row) => row[step] != null) ||
-          draft.tracks.some((t) =>
-            (t.changes ?? []).some((c) => c.effect === 3 && Math.abs(c.start - time) < 1e-8),
-          ))
-      );
-    });
+  const bar = measureGrid(draft, index);
+  const columns = [];
+  // Only materialize cells in this bar, even for a long, subdivided score.
+  for (let step = 0; step < track.grid[0].length; step++) {
+    const time = track.times?.[step] ?? step;
+    const offset = time - bar.start;
+    if (offset < -1e-8) continue;
+    if (offset >= bar.length - 1e-8) break;
+    const beat = offset / spacing;
+    if (
+      Math.abs(beat - Math.round(beat)) < 1e-8 ||
+      track.texts?.some((text) => text.space === step) ||
+      track.grid.some((row) => row[step] != null) ||
+      draft.tracks.some((t) =>
+        t.changes?.some((c) => c.effect === 3 && Math.abs(c.start - time) < 1e-8),
+      )
+    )
+      columns.push({ time, step });
+  }
+  return columns;
 }
 
 function prepareStructure(draft) {
@@ -209,7 +223,7 @@ export function addTrack(draft, kind) {
   if (draft.tracks.length >= 15) throw Error('A song can have up to 15 tracks.');
   prepareStructure(draft);
   const track = newTrack(kind, 1),
-    length = toSong(draft).length,
+    length = draftLength(draft),
     scale = draft.gridScale || 1;
   const times = Array.from({ length: Math.ceil(length * scale) }, (_, i) => i / scale);
   times.push(length);
@@ -218,19 +232,43 @@ export function addTrack(draft, kind) {
   track.sourceIndex = -1;
   draft.tracks.push(track);
 }
+
+// Keep the editable grid, original TBT bytes and timed events in lockstep.
+// A triplet grid can have several cells per sixteenth, so these deltas differ.
+function spliceTrack(track, times, start, end, inserted, timeDelta) {
+  const removed = end - start;
+  const spaceDelta = inserted.length - removed;
+  const blanks = Array(inserted.length).fill(null);
+  for (const row of track.grid) row.splice(start, removed, ...blanks);
+  track.rawRows?.splice(start, removed, ...inserted.map(() => Array(20).fill(0)));
+  track.times = [
+    ...times.slice(0, start),
+    ...inserted,
+    ...times.slice(end).map((t) => t + timeDelta),
+  ];
+  for (const key of ['notes', 'changes', 'texts']) {
+    if (!track[key]) continue;
+    track[key] = track[key]
+      .filter((event) => event.space < start || event.space >= end)
+      .map((event) => {
+        const space = event.space < start ? event.space : event.space + spaceDelta;
+        return { ...event, space, start: track.times[space] };
+      });
+  }
+}
+
 export function changeMeasure(draft, index, remove = false) {
   if (remove && draft.measures <= 1) throw Error('Keep at least one measure in the song.');
   if (!remove && draft.measures >= 256) throw Error('A song can have up to 256 measures.');
   if (index < 0 || index > (remove ? draft.measures - 1 : draft.measures))
     throw Error('Invalid measure.');
   prepareStructure(draft);
-  const song = toSong(draft),
-    bars = song.bars.map((b) => ({ ...b }));
+  const bars = draftBars(draft).map((b) => ({ ...b }));
   const start = bars[index]?.start ?? bars.at(-1).start + bars.at(-1).length;
   const length = remove ? bars[index].length : (bars[Math.max(0, index - 1)]?.length ?? 16),
     end = start + length;
   for (const track of draft.tracks) {
-    const times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+    const times = trackTimes(track);
     // Split a timing cell at an edit boundary without moving its existing note.
     for (const boundary of remove ? [start, end] : [start]) {
       if (boundary > times.at(-1)) {
@@ -249,23 +287,9 @@ export function changeMeasure(draft, index, remove = false) {
     }
     const a = times.findIndex((t) => Math.abs(t - start) < 1e-8),
       b = remove ? times.findIndex((t) => Math.abs(t - end) < 1e-8) : a;
-    const count = remove ? 0 : Math.ceil(length * (draft.gridScale || 1)),
-      delta = count - (b - a);
-    track.grid.forEach((row) => row.splice(a, b - a, ...Array(count).fill(null)));
-    track.rawRows?.splice(a, b - a, ...Array.from({ length: count }, () => Array(20).fill(0)));
-    track.times = [
-      ...times.slice(0, a),
-      ...Array.from({ length: count }, (_, i) => start + (i * length) / count),
-      ...times.slice(b).map((t) => t + (remove ? -length : length)),
-    ];
-    for (const key of ['notes', 'changes', 'texts'])
-      if (track[key])
-        track[key] = track[key]
-          .filter((n) => !remove || n.space < a || n.space >= b)
-          .map((n) => {
-            const space = n.space >= b ? n.space + delta : n.space;
-            return { ...n, space, start: track.times[space] };
-          });
+    const count = remove ? 0 : Math.ceil(length * (draft.gridScale || 1));
+    const inserted = Array.from({ length: count }, (_, i) => start + (i * length) / count);
+    spliceTrack(track, times, a, b, inserted, remove ? -length : length);
   }
   bars.splice(index, remove ? 1 : 0, ...(remove ? [] : [{ start, length, flags: 0, repeats: 0 }]));
   let position = 0;
@@ -287,14 +311,13 @@ export function removeTrack(draft, index) {
 
 // Bar lengths in TBT are integral sixteenth-note spaces.
 export function shiftBars(draft, index, time, right, withNotes) {
-  const song = toSong(draft),
-    bars = song.bars.map((b) => ({ ...b })),
+  const bars = draftBars(draft).map((b) => ({ ...b })),
     delta = right ? 1 : -1;
   if (!right && bars[index].length === 1 && bars.length === 1)
     throw Error('Keep at least one space.');
   const scale = draft.gridScale || 1;
   const edits = draft.tracks.map((track) => {
-    const times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+    const times = trackTimes(track);
     const at = withNotes ? time : times.at(-1) - (right ? 0 : 1);
     const start = times.findIndex((t) => Math.abs(t - at) < 1e-8);
     const end = right ? start : times.findIndex((t) => Math.abs(t - at - 1) < 1e-8);
@@ -311,32 +334,14 @@ export function shiftBars(draft, index, time, right, withNotes) {
   });
   prepareStructure(draft);
   for (const { track, start, end, times, at } of edits) {
-    const count = right ? scale : 0;
-    track.times = [
-      ...times.slice(0, start),
-      ...Array.from({ length: count }, (_, i) => at + i / scale),
-      ...times.slice(end).map((t) => t + delta),
-    ];
-    for (const row of track.grid) row.splice(start, end - start, ...Array(count).fill(null));
-    track.rawRows?.splice(
-      start,
-      end - start,
-      ...Array.from({ length: count }, () => Array(20).fill(0)),
-    );
-    for (const key of ['notes', 'changes', 'texts'])
-      if (track[key])
-        track[key] = track[key]
-          .filter((n) => n.space < start || n.space >= end)
-          .map((n) => {
-            const space = n.space < start ? n.space : n.space + count - (end - start);
-            return { ...n, space, start: track.times[space] };
-          });
+    const inserted = right ? Array.from({ length: scale }, (_, i) => at + i / scale) : [];
+    spliceTrack(track, times, start, end, inserted, delta);
   }
   bars[index].length += delta;
   for (const bar of bars.slice(index + 1)) bar.start += delta;
   if (!bars[index].length) bars.splice(index, 1);
+  draft.source = { ...draft.source, bars, length: draftLength(draft) + delta };
   draft.measures = bars.length;
-  draft.source = { ...draft.source, bars, length: song.length + delta };
 }
 
 export function clearTrackEffects(draft, index, step) {

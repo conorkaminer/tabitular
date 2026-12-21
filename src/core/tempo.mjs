@@ -1,3 +1,5 @@
+import { firstAtOrAfter } from './sequence.mjs';
+
 // Tempo is global, even though TabIt stores changes on individual tracks.
 export function tempoChanges(song) {
   return song.tracks
@@ -90,10 +92,13 @@ export function tempoMarkingsSvg(markings, bar, width) {
 export function tempoTimeline(song, sequence) {
   const events = [{ start: 0, value: song.tempo }];
   const changes = tempoChanges(song);
-  for (const part of sequence)
-    for (const change of changes)
-      if (change.start >= part.bar.start && change.start < part.bar.start + part.bar.length)
-        events.push({ start: part.start + change.start - part.bar.start, value: change.value });
+  for (const { bar, start } of sequence) {
+    for (let i = firstAtOrAfter(changes, bar.start); i < changes.length; i++) {
+      const change = changes[i];
+      if (change.start >= bar.start + bar.length) break;
+      events.push({ start: start + change.start - bar.start, value: change.value });
+    }
+  }
   events.sort((a, b) => a.start - b.start);
   const segments = [];
   let seconds = 0,
