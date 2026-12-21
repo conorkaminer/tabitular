@@ -120,11 +120,26 @@ export function initializeApp() {
     renderScore();
     update();
   }
+  const inlineTracks = window.matchMedia('(min-width: 541px)');
+  function positionTracks() {
+    const score = $('score');
+    if (inlineTracks.matches) {
+      $('band-panel').parentElement.append(score);
+      score.prepend($('tracks'));
+    } else {
+      $('band-panel').querySelector('.band-heading').after($('tracks'));
+      $('workspace').querySelector('.view-menu').after(score);
+    }
+  }
+  inlineTracks.addEventListener('change', positionTracks);
+  positionTracks();
+
   function renderTracks() {
     $('tracks').replaceChildren();
     song.tracks.forEach((t, i) => {
       const el = document.createElement('div');
       el.className = 'track' + (i === selected ? ' selected' : '');
+      el.style.gridRow = String(i + 1);
       el.tabIndex = 0;
       el.title = instrument(t) + ' ' + (i + 1);
       el.setAttribute('aria-pressed', String(i === selected));
@@ -233,10 +248,9 @@ export function initializeApp() {
     grid.remove();
     if (!draft) score.after(grid);
     const zoom = +$('zoom').value / 100;
-    $('part').textContent = 'All tracks';
     $('tuning').textContent =
       song.tracks.length + (song.tracks.length === 1 ? ' track' : ' tracks') + ' · bars aligned';
-    score.replaceChildren();
+    score.replaceChildren(...(inlineTracks.matches ? [$('tracks')] : []));
     const tempoLabels = tempoMarkings(song);
     const widths = song.bars.map((bar) =>
       Math.max(
@@ -263,6 +277,7 @@ export function initializeApp() {
       system.className = 'system';
       const row = document.createElement('section');
       row.className = 'score-track' + (trackIndex === selected ? ' selected' : '');
+      row.style.gridRow = String(trackIndex + 1);
       row.setAttribute('aria-label', instrument(t) + ' ' + (trackIndex + 1));
       const label = document.createElement('button');
       label.className = 'score-track-label';
@@ -554,10 +569,11 @@ export function initializeApp() {
         line.setAttribute('x2', x);
         if (playing && lastBar !== part.i && +el.dataset.track === 0) {
           const score = $('score'),
-            left = el.offsetLeft;
+            panelWidth = inlineTracks.matches ? $('tracks').firstElementChild.offsetWidth : 0,
+            left = el.offsetLeft - panelWidth;
           if (
             left < score.scrollLeft ||
-            left + el.offsetWidth > score.scrollLeft + score.clientWidth
+            el.offsetLeft + el.offsetWidth > score.scrollLeft + score.clientWidth
           )
             score.scrollTo({ left, behavior: 'smooth' });
         }
@@ -1106,15 +1122,6 @@ export function initializeApp() {
     $('toggle-band').setAttribute('aria-expanded', String(!minimized));
     $('toggle-band').setAttribute('aria-label', minimized ? 'Expand band' : 'Minimize band');
     $('toggle-band').title = minimized ? 'Expand band' : 'Minimize band';
-  };
-  $('focus-score').onclick = () => {
-    const focused = document.body.classList.toggle('score-focused');
-    $('focus-score').setAttribute('aria-pressed', String(focused));
-    $('focus-score').setAttribute(
-      'aria-label',
-      focused ? 'Expand top controls' : 'Minimize top controls',
-    );
-    $('focus-score').title = focused ? 'Expand top controls' : 'Minimize top controls';
   };
   $('zoom').oninput = (e) => setZoom(+e.target.value);
   $('zoom-out').onclick = () => setZoom(+$('zoom').value - 10);

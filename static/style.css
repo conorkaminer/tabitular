@@ -265,11 +265,6 @@ article {
   justify-content: space-between;
   margin-bottom: 25px;
 }
-.score-head h2 {
-  font-size: 21px;
-  font-weight: 500;
-  margin: 8px 0;
-}
 .score-head span {
   font: 11px monospace;
   color: var(--muted);
@@ -884,10 +879,6 @@ body.workspace-open {
   margin-bottom: 10px;
   flex-shrink: 0;
 }
-.workspace-open .score-head h2 {
-  font-size: 17px;
-  margin: 4px 0;
-}
 .workspace-open .score-options {
   flex-direction: row;
   align-items: center;
@@ -902,14 +893,11 @@ body.workspace-open {
   font-size: 12px;
   padding: 7px 10px;
 }
-#focus-score[aria-pressed="true"] {
-  background: var(--green);
-  color: white;
-}
 .workspace-open #editor {
-  margin-bottom: 8px;
-  padding-bottom: 8px;
-  flex-shrink: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
 }
 .compose-settings summary {
   font-size: 11px;
@@ -945,12 +933,12 @@ body.workspace-open {
   overflow: auto;
 }
 
-.score-focused header,
-.score-focused .intro,
-.score-focused #tuning {
+.workspace-open header,
+.workspace-open .intro,
+.workspace-open .score-head {
   display: none;
 }
-.score-focused main {
+.workspace-open main {
   padding-top: 10px;
 }
 @media (max-width: 800px) {
@@ -1107,30 +1095,20 @@ body.workspace-open {
   justify-content: center;
   gap: 6px;
 }
-#focus-score {
-  margin-left: 0;
-}
-#focus-score[aria-pressed="true"] {
-  background: #e8edde;
-  color: var(--green);
-}
-#focus-score[aria-pressed="true"] .control-icon {
-  transform: rotate(180deg);
-}
 .edit-toolbar .icon-select {
   position: relative;
 }
-.score-focused .control-text,
-.score-focused .compose-settings,
-.score-focused #draft-status {
+.workspace-open .control-text,
+.workspace-open .compose-settings,
+.workspace-open #draft-status {
   display: none;
 }
-.score-focused #editor .edit-toolbar {
+.workspace-open #editor .edit-toolbar {
   gap: 8px;
   margin: 0;
 }
-.score-focused .icon-control,
-.score-focused .edit-toolbar .icon-select {
+.workspace-open .icon-control,
+.workspace-open .edit-toolbar .icon-select {
   width: 34px;
   height: 34px;
   padding: 7px;
@@ -1138,7 +1116,7 @@ body.workspace-open {
   border-radius: 6px;
   background: var(--paper);
 }
-.score-focused .icon-select select {
+.workspace-open .icon-select select {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1146,17 +1124,17 @@ body.workspace-open {
   opacity: 0;
   cursor: pointer;
 }
-.score-focused .icon-select:focus-within {
+.workspace-open .icon-select:focus-within {
   outline: 3px solid #8fa881;
   outline-offset: 3px;
 }
-.score-focused .icon-select:has(select:disabled) {
+.workspace-open .icon-select:has(select:disabled) {
   opacity: 0.5;
 }
-.score-focused .icon-select:hover {
+.workspace-open .icon-select:hover {
   background: #e8edde;
 }
-.score-focused .score-head .eyebrow {
+.workspace-open .score-head .eyebrow {
   display: none;
 }
 
@@ -1267,7 +1245,7 @@ body.workspace-open {
   flex-wrap: nowrap;
   gap: 8px;
   overflow-x: auto;
-  padding: 4px 3px 8px;
+  padding: 4px 3px;
 }
 #editor .edit-toolbar > * {
   flex-shrink: 0;
@@ -1277,22 +1255,16 @@ body.workspace-open {
   margin: 0 8px 0 0;
   font-size: 14px;
 }
-#editor #focus-score {
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  flex-shrink: 0;
-}
 .track-actions {
   margin-top: 8px;
 }
 
-/* One persistent home for score display controls. */
+/* Keep editing and zoom together, wrapping as groups on narrow screens. */
 .view-menu {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
+  justify-content: space-between;
+  gap: 8px;
   flex-wrap: wrap;
   flex-shrink: 0;
   padding: 8px 0;
@@ -1300,15 +1272,9 @@ body.workspace-open {
   border-bottom: 1px solid var(--line);
 }
 .workspace-open .view-menu .zoom-controls {
-  display: flex;
-  margin: 0;
+  margin: 0 0 0 auto;
+  max-width: 100%;
   gap: 7px;
-}
-.view-menu #focus-score {
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  flex-shrink: 0;
 }
 @media (max-width: 800px) {
   .view-menu {
@@ -1326,4 +1292,63 @@ body.workspace-open {
   white-space: pre;
   font: 12px monospace;
   color: var(--green);
+}
+
+/* Share each score row with its instrument controls. */
+@media (min-width: 541px) {
+  .workspace-open .layout {
+    --band-width: 210px;
+    grid-template-columns: var(--band-width) minmax(0, 1fr);
+    grid-template-rows: fit-content(45%) minmax(0, 1fr);
+  }
+  .workspace-open .band-minimized .layout {
+    --band-width: 64px;
+  }
+  .workspace-open .output {
+    margin: 8px 0 0;
+  }
+  .workspace-open .output select {
+    margin-top: 4px;
+  }
+  .workspace-open .output p {
+    margin: 4px 0 0;
+  }
+  .workspace-open #score {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: var(--band-width) minmax(max-content, 1fr);
+    align-content: start;
+    background: white;
+    border-top: 1px solid var(--line);
+    min-height: 0;
+  }
+  .workspace-open #score #tracks {
+    display: contents;
+  }
+  .workspace-open #score .track {
+    grid-column: 1;
+    position: sticky;
+    left: 0;
+    z-index: 5;
+    margin: 0;
+    background: #f0f1e9;
+    border-radius: 0;
+    border-right-color: var(--line);
+    border-bottom-color: var(--line);
+  }
+  .workspace-open #score .track.selected {
+    background: #edf3e7;
+    box-shadow: inset 3px 0 var(--green);
+  }
+  .score-track {
+    grid-column: 2;
+  }
+  .score-track-label {
+    display: none;
+  }
+}
+@media (min-width: 541px) and (max-width: 800px) {
+  .workspace-open .layout {
+    --band-width: 160px;
+  }
 }
