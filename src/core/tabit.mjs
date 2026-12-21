@@ -258,6 +258,14 @@ function timingBytes(track) {
   }
   return runs(raw);
 }
+function writeNoteEffects(raw, track) {
+  if (!track.notes) return;
+  for (let i = 0; i < raw.length; i += 20) raw.fill(0, i + 8, i + 8 + track.grid.length);
+  for (const { string, space, effect } of track.notes) {
+    const fret = track.grid[string]?.[space];
+    if (effect && fret != null && fret !== '*') raw[space * 20 + 8 + string] = effect.charCodeAt(0);
+  }
+}
 function writeTrackTexts(raw, track) {
   if (!track.texts) return; // Older browser drafts retain their original text bytes.
   for (let p = 0; p < raw.length / 20; p++) raw[p * 20 + 17] = raw[p * 20 + 18] = 0;
@@ -396,6 +404,7 @@ async function createImportedTbt(draft) {
       meta[encoding.tuningOffset + shift + i * 8 + j] =
         (integer(pitch, 0, 127, 'Open string pitch') - standard[j]) & 255;
     });
+    writeNoteEffects(rows, track);
     writeTrackTexts(rows, track);
     if (header[3] <= 0x70) writeLegacyTempos(rows, track);
     return runs(rows);
@@ -437,6 +446,7 @@ export async function createTbt(draft) {
             fret === 'x' ? 17 : fret === '*' ? 18 : 128 + integer(fret, 0, 99, 'Fret / drum note');
       });
     });
+    writeNoteEffects(raw, t);
     writeTrackTexts(raw, t);
     writeLegacyTempos(raw, t);
     return { ...t, raw };
@@ -589,6 +599,7 @@ async function createStructuredTbt(draft) {
         if (fret === null || fret === '*') rows[step * 20 + 8 + string] = 0;
       }),
     );
+    writeNoteEffects(rows, t);
     writeTrackTexts(rows, t);
     return runs(rows);
   });

@@ -284,3 +284,65 @@ export function removeTrack(draft, index) {
   prepareStructure(draft);
   draft.tracks.splice(index, 1);
 }
+
+// Bar lengths in TBT are integral sixteenth-note spaces.
+export function shiftBars(draft, index, time, right, withNotes) {
+  const song = toSong(draft),
+    bars = song.bars.map((b) => ({ ...b })),
+    delta = right ? 1 : -1;
+  if (!right && bars[index].length === 1 && bars.length === 1)
+    throw Error('Keep at least one space.');
+  const scale = draft.gridScale || 1;
+  const edits = draft.tracks.map((track) => {
+    const times = track.times ?? Array.from({ length: track.grid[0].length + 1 }, (_, i) => i);
+    const at = withNotes ? time : times.at(-1) - (right ? 0 : 1);
+    const start = times.findIndex((t) => Math.abs(t - at) < 1e-8);
+    const end = right ? start : times.findIndex((t) => Math.abs(t - at - 1) < 1e-8);
+    if (start < 0 || end < start || times.length - 1 + (right ? scale : start - end) > 32000)
+      throw Error('This bar shift does not fit the track timing.');
+    if (
+      !right &&
+      !withNotes &&
+      (track.grid.some((row) => row.slice(start).some((v) => v != null)) ||
+        [...(track.changes ?? []), ...(track.texts ?? [])].some((n) => n.space >= start))
+    )
+      throw Error('Moving the bar would discard the end of the track.');
+    return { track, start, end, times, at };
+  });
+  prepareStructure(draft);
+  for (const { track, start, end, times, at } of edits) {
+    const count = right ? scale : 0;
+    track.times = [
+      ...times.slice(0, start),
+      ...Array.from({ length: count }, (_, i) => at + i / scale),
+      ...times.slice(end).map((t) => t + delta),
+    ];
+    for (const row of track.grid) row.splice(start, end - start, ...Array(count).fill(null));
+    track.rawRows?.splice(
+      start,
+      end - start,
+      ...Array.from({ length: count }, () => Array(20).fill(0)),
+    );
+    for (const key of ['notes', 'changes', 'texts'])
+      if (track[key])
+        track[key] = track[key]
+          .filter((n) => n.space < start || n.space >= end)
+          .map((n) => {
+            const space = n.space < start ? n.space : n.space + count - (end - start);
+            return { ...n, space, start: track.times[space] };
+          });
+  }
+  bars[index].length += delta;
+  for (const bar of bars.slice(index + 1)) bar.start += delta;
+  if (!bars[index].length) bars.splice(index, 1);
+  draft.measures = bars.length;
+  draft.source = { ...draft.source, bars, length: song.length + delta };
+}
+
+export function clearTrackEffects(draft, index, step) {
+  const track = draft.tracks[index];
+  if (!track.changes?.some((c) => c.space === step)) return;
+  // Imported containers otherwise re-use the original non-tempo effect records.
+  if (draft.encoding) prepareStructure(draft);
+  track.changes = track.changes.filter((c) => c.space !== step);
+}

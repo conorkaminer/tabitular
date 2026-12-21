@@ -1,5 +1,13 @@
 // @ts-nocheck
 // DOM interaction controller retained during the React UI migration.
+import {
+  stepAt,
+  replaceNotes,
+  readNotes,
+  moveNote,
+  shiftNotes,
+  barFor,
+} from '../static/keyboard.mjs';
 import { EditHistory } from '../static/history.mjs';
 import {
   DRUMS,
@@ -12,6 +20,8 @@ import {
   gridColumns,
   addTrack,
   changeMeasure,
+  shiftBars,
+  clearTrackEffects,
   removeTrack,
 } from '../static/editor.mjs';
 import { BANKS, programAt, defaultBank, SoundbankPlayer } from '../static/soundbanks.mjs';
@@ -22,6 +32,9 @@ import { trackTextSvg } from './core/track-text.mjs';
 import { loadExample } from './core/sample.mjs';
 export function initializeApp() {
   const $ = (id) => document.getElementById(id);
+  function focusedTitle(label) {
+    return label + ' (Enter when focused)';
+  }
   let song,
     selected = 0,
     playing = false,
@@ -59,7 +72,7 @@ export function initializeApp() {
     try {
       const s = await parse(data, name, true);
       draft = fromSong(s);
-      $('edit-resolution').value = '4';
+      $('edit-resolution').value = '1';
       editMeasure = 0;
       setup(toSong(draft));
       history.reset();
@@ -70,6 +83,7 @@ export function initializeApp() {
     }
   }
   function setup(s) {
+    anchor = null;
     stop();
     song = s;
     bankChoices = s.tracks.map(() => null);
@@ -123,11 +137,13 @@ export function initializeApp() {
   const inlineTracks = window.matchMedia('(min-width: 541px)');
   function positionTracks() {
     const score = $('score');
+    const footer = $('workspace').querySelector('.band-footer');
     if (inlineTracks.matches) {
-      $('band-panel').parentElement.append(score);
+      $('band-panel').parentElement.append(score, footer);
       score.prepend($('tracks'));
     } else {
       $('band-panel').querySelector('.band-heading').after($('tracks'));
+      $('band-panel').append(footer);
       $('workspace').querySelector('.view-menu').after(score);
     }
   }
@@ -141,11 +157,11 @@ export function initializeApp() {
       el.className = 'track' + (i === selected ? ' selected' : '');
       el.style.gridRow = String(i + 1);
       el.tabIndex = 0;
-      el.title = instrument(t) + ' ' + (i + 1);
+      el.title = focusedTitle('Select ' + instrument(t) + ' ' + (i + 1));
       el.setAttribute('aria-pressed', String(i === selected));
       el.setAttribute('role', 'button');
       el.setAttribute('aria-label', 'Select ' + instrument(t) + ' ' + (i + 1));
-      el.innerHTML = `<div class="track-top"><span class="track-num">0${i + 1}</span><strong>${instrument(t)} ${i + 1}</strong></div><small>${t.strings} strings · ${t.drums ? 'Percussion' : t.pitches.map(noteName).join(' ')}</small><button class="${muted[i] ? 'on' : ''}" aria-label="Mute track ${i + 1}">M</button><button class="${solo[i] ? 'on' : ''}" aria-label="Solo track ${i + 1}">S</button><input aria-label="Volume track ${i + 1}" type="range" min="0" max="1" step="0.01" value="${gains[i]}">`;
+      el.innerHTML = `<div class="track-top"><span class="track-num">0${i + 1}</span><strong>${instrument(t)} ${i + 1}</strong></div><small>${t.strings} strings · ${t.drums ? 'Percussion' : t.pitches.map(noteName).join(' ')}</small><button class="${muted[i] ? 'on' : ''}" title="Mute track ${i + 1} (Enter when focused)" aria-label="Mute track ${i + 1}">M</button><button class="${solo[i] ? 'on' : ''}" title="Solo track ${i + 1} (Enter when focused)" aria-label="Solo track ${i + 1}">S</button><input aria-label="Volume track ${i + 1}" type="range" min="0" max="1" step="0.01" value="${gains[i]}">`;
       const select = () => {
         selected = i;
         renderTracks();
@@ -175,7 +191,7 @@ export function initializeApp() {
       remove.title =
         draft?.tracks.length <= 1
           ? 'Keep at least one track'
-          : 'Remove ' + instrument(t) + ' ' + (i + 1);
+          : focusedTitle('Remove ' + instrument(t) + ' ' + (i + 1));
       remove.disabled = !draft || draft.tracks.length <= 1;
       remove.innerHTML =
         '<img class="control-icon" src="icons/remix/delete-bin-line.svg" alt="" aria-hidden="true">';
@@ -282,6 +298,7 @@ export function initializeApp() {
       const label = document.createElement('button');
       label.className = 'score-track-label';
       label.textContent = instrument(t) + ' ' + (trackIndex + 1);
+      label.title = focusedTitle('Select ' + label.textContent) + ' · PgUp/PgDn switches tracks in grid';
       label.setAttribute('aria-pressed', String(trackIndex === selected));
       label.onclick = () => {
         selected = trackIndex;
@@ -367,6 +384,7 @@ export function initializeApp() {
     }
   }
   function stop() {
+    playbackTrack = null;
     playRequest++;
     loading = false;
     playing = false;
@@ -441,7 +459,12 @@ export function initializeApp() {
   }
   function playNote(n, t, when, duration) {
     const i = t.index;
-    if (muted[i] || (solo.some(Boolean) && !solo[i]) || n.fret === '*') return;
+    if (playbackTrack !== null && playbackTrack !== i) return;
+    if (
+      (playbackTrack === null && (muted[i] || (solo.some(Boolean) && !solo[i]))) ||
+      n.fret === '*'
+    )
+      return;
     const gain = gains[i] * 0.14;
     if (midiOut) {
       let ch = t.drums ? 9 : i + (i >= 9 ? 1 : 0),
@@ -515,6 +538,8 @@ export function initializeApp() {
         seek(0);
       } else {
         playing = false;
+        playbackTrack = null;
+        if (rewind) position = playbackStart;
         silence();
         $('play').textContent = '▶ Play';
         $('play').setAttribute('aria-label', 'Play');
@@ -590,7 +615,7 @@ export function initializeApp() {
     try {
       const s = await loadExample();
       draft = fromSong(s);
-      $('edit-resolution').value = '4';
+      $('edit-resolution').value = '1';
       editMeasure = 0;
       setup(toSong(draft));
       history.reset();
@@ -665,10 +690,291 @@ export function initializeApp() {
     } else midiOut = outputs.find((o) => o.id === e.target.value) || null;
     if (resume) start();
   };
-  document.addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !['INPUT', 'SELECT', 'BUTTON'].includes(e.target.tagName)) {
+  let anchor = null,
+    clipboard = null,
+    playbackTrack = null,
+    rewind = false,
+    playbackStart = 0;
+  const cells = () => [...$('note-grid').querySelectorAll('[data-string]')];
+  const cursor = (el) => ({ string: +el.dataset.string, time: +el.dataset.time, track: selected });
+  function focusCell(string, time) {
+    const row = cells().filter((el) => +el.dataset.string === string);
+    const next = row.reduce(
+      (best, el) =>
+        !best || Math.abs(+el.dataset.time - time) < Math.abs(+best.dataset.time - time)
+          ? el
+          : best,
+      null,
+    );
+    next?.focus();
+    next?.select?.();
+    return next;
+  }
+  function region(point) {
+    const other = anchor ?? point;
+    const multi = point.track !== other.track || other.all;
+    return {
+      first: other.all ? 0 : Math.min(point.track, other.track),
+      last: other.all ? draft.tracks.length - 1 : Math.max(point.track, other.track),
+      low: multi ? 0 : Math.min(point.string, other.string),
+      high: multi ? 7 : Math.max(point.string, other.string),
+      from: Math.min(point.time, other.time),
+      to: Math.max(point.time, other.time),
+    };
+  }
+  function highlight(point) {
+    const r = region(point);
+    for (const el of cells())
+      el.classList.toggle(
+        'range',
+        !!anchor &&
+          +el.dataset.string >= r.low &&
+          +el.dataset.string <= r.high &&
+          +el.dataset.time >= r.from &&
+          +el.dataset.time <= r.to,
+      );
+  }
+  document.addEventListener('pointerdown', () => {
+    if (anchor) {
+      anchor = null;
+      for (const el of cells()) el.classList.remove('range');
+    }
+  });
+  function editRange(point, key) {
+    const r = region(point),
+      copied = [];
+    if (key === 'v') {
+      if (!clipboard) return;
+      const writes = clipboard.map(({ row, index, data, drums }) => {
+        const track = draft.tracks[clipboard.multi ? index : point.track + index],
+          string = clipboard.multi ? row : point.string + row;
+        if (!track?.grid[string] || track.drums !== drums)
+          throw Error('Paste into matching strings and tracks.');
+        const start = stepAt(track, point.time);
+        if (start + data.values.length > track.grid[string].length)
+          throw Error('Add a measure before pasting beyond the end.');
+        return () => replaceNotes(track, string, start, data.values, data.effects);
+      });
+      for (const write of writes) write();
+      return;
+    }
+    for (let i = r.first; i <= r.last; i++) {
+      const track = draft.tracks[i],
+        start = stepAt(track, r.from),
+        end = Math.min(track.grid[0].length, stepAt(track, r.to) + 1);
+      for (let s = r.low; s <= r.high && s < track.grid.length; s++) {
+        if (start >= end) continue;
+        if (key !== ' ')
+          copied.push({
+            row: r.first !== r.last ? s : s - Math.min(r.high, track.grid.length - 1),
+            index: i - r.first,
+            data: readNotes(track, s, start, end),
+            drums: track.drums,
+          });
+        if (key !== 'c') replaceNotes(track, s, start, Array(end - start).fill(null));
+      }
+    }
+    if (key !== ' ') {
+      clipboard = copied;
+      clipboard.multi = r.first !== r.last;
+    }
+  }
+  const clipboardText=()=>clipboard.map((item)=>item.data.values.join('\t')).join('\n');
+  function handleClipboard(e) {
+    const point = cursor(e.currentTarget);
+    if (e.type === 'paste' && (!clipboard || e.clipboardData.getData('text/plain')!==clipboardText())) return;
+    e.preventDefault();
+    try {
+      history.context(historyState());
+      editRange(point, { copy: 'c', cut: 'x', paste: 'v' }[e.type]);
+      if (e.type !== 'paste')
+        e.clipboardData.setData(
+          'text/plain',
+          clipboardText(),
+        );
+      if (e.type === 'copy') return;
+      anchor = null;
+      stop();
+      song = toSong(draft);
+      renderScore();
+      persistDraft();
+      focusCell(point.string, point.time);
+      $('error').hidden = true;
+    } catch (err) {
+      error(err);
+    }
+  }
+  function gridKey(e, columns, column, spacing) {
+    if (e.altKey || e.isComposing || e.defaultPrevented) return;
+    const key = e.key.toLowerCase(),
+      ctrl = e.ctrlKey || e.metaKey,
+      el = e.currentTarget;
+    const point = cursor(el),
+      track = draft.tracks[selected],
+      { step, time: at } = columns[column];
+    let { string } = point,
+      target = at,
+      index = selected,
+      bar = editMeasure;
+    const direction = ['arrowleft', 'arrowup', 'pageup', 'delete'].includes(key) ? -1 : 1;
+    const horizontal = ['arrowleft', 'arrowright', 'enter'].includes(key);
+    const vertical = ['arrowup', 'arrowdown'].includes(key);
+    const page = ['pageup', 'pagedown'].includes(key);
+    if (horizontal || (vertical && !ctrl) || page || (ctrl && ['home', 'end'].includes(key))) {
       e.preventDefault();
-      toggle();
+      if (e.shiftKey) anchor ??= point;
+      else anchor = null;
+      if (key === 'pagedown' && e.shiftKey) anchor.all = true;
+      else if (page) index += direction;
+      else if (vertical) string += track.drums ? direction : -direction;
+      else if (ctrl && !horizontal) {
+        target =
+          key === 'home'
+            ? 0
+            : Math.max(
+                0,
+                ...track.grid.map((row) => {
+                  const last = row.findLastIndex((v) => v != null);
+                  return track.times?.[last] ?? last;
+                }),
+              );
+        bar = barFor(draft, target);
+      } else if (ctrl || !columns[column + direction]) {
+        bar += direction;
+        const dest = measureGrid(draft, bar);
+        target = ctrl
+          ? dest.start + at - measureGrid(draft, editMeasure).start
+          : dest.start + (direction < 0 ? dest.length : 0);
+      } else target = columns[column + direction].time;
+      if (!draft.tracks[index] || bar < 0 || bar >= draft.measures) return;
+      if (index !== selected || bar !== editMeasure) {
+        selected = index;
+        editMeasure = bar;
+        string = Math.min(string, draft.tracks[index].grid.length - 1);
+        renderTracks();
+        renderScore();
+      }
+      const next = focusCell(string, target) ?? document.activeElement;
+      if (next?.dataset.string !== undefined) highlight(cursor(next));
+      return;
+    }
+    if ((ctrl && key === 't') || (!ctrl && key === 'f')) {
+      e.preventDefault();
+      const input = $('note-grid').querySelectorAll('input[type=number]')[column];
+      input.focus();
+      input.select();
+      return;
+    }
+    if (ctrl && key === 'backspace') {
+      e.preventDefault();
+      history.context(historyState());
+      clearTrackEffects(draft,selected,step);
+      rebuildDraft();
+      focusCell(string, at);
+      return;
+    }
+    if (key === 'tab') { anchor=null;highlight(point);return; }
+    if (key === 'escape') {
+      anchor = null;
+      highlight(point);
+      el.select?.();
+      return;
+    }
+    if (
+      !(ctrl && (vertical || ['c', 'x', 'v'].includes(key))) &&
+      !['insert', 'delete', ' '].includes(key)
+    ) {
+      if (!ctrl && /^[0-9x*]$/.test(key)) {
+        anchor = null;
+        highlight(point);
+        if (el.tagName === 'BUTTON') {
+          e.preventDefault();
+          if (el.getAttribute('aria-pressed') === 'false') el.click();
+          focusCell(string, at);
+        } else if (!/^\d$/.test(key) || !/^\d+$/.test(el.value) || el.value.length >= el.maxLength)
+          el.select();
+      }
+      return;
+    }
+    e.preventDefault();
+    try {
+      history.context(historyState());
+      if (vertical) {
+        if (!moveNote(track, string, step, -direction)) return;
+        string -= direction;
+      } else if (key === 'insert' || key === 'delete') {
+        if (e.shiftKey) shiftBars(draft, editMeasure, at, key === 'insert', ctrl);
+        else
+          shiftNotes(
+            draft,
+            ctrl ? draft.tracks.map((_, i) => i) : [selected],
+            at,
+            key === 'insert',
+            spacing,
+          );
+      } else {
+        editRange(point, key);
+        if (key === 'c') return;
+      }
+      anchor = null;
+      stop();
+      const previousBars = song.bars.length;
+      song = toSong(draft);
+      if (
+        (e.shiftKey && (key === 'insert' || key === 'delete')) ||
+        song.bars.length !== previousBars
+      )
+        rebuildDraft();
+      else {
+        renderScore();
+        persistDraft();
+      }
+      focusCell(string, at);
+      $('error').hidden = true;
+    } catch (err) {
+      error(err);
+    }
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.defaultPrevented || e.altKey || e.isComposing || $('new-dialog').open) return;
+    const cell = e.target.closest('[data-string]'),
+      key = e.key.toLowerCase();
+    if (!cell && (e.target.isContentEditable || e.target.closest('input,select,textarea'))) return;
+    if (e.ctrlKey || e.metaKey) {
+      if (e.shiftKey) return;
+      const id = { n: 'new-tab', o: 'file', s: 'save-tbt', g: 'edit-measure', m: 'tempo' }[key];
+      if (!id || (!draft && !['n', 'o'].includes(key))) return;
+      e.preventDefault();
+      if (key === 'g' || key === 'm') {
+        $(id).focus();
+        $(id).select?.();
+      } else if (!e.repeat) $(id).click();
+    } else if (draft && ['f1', 'f5', 'f6', 'f8', 'f9'].includes(key)) {
+      e.preventDefault();
+      if (e.repeat) return;
+      if (key === 'f1') {
+        $('editor').querySelector('details').open = true;
+        return;
+      }
+      if (key === 'f9') {
+        rewind = !rewind;
+        $('draft-status').textContent = 'Rewind after stop ' + (rewind ? 'on' : 'off');
+        return;
+      }
+      if (key === 'f8') {
+        stop();
+        if (rewind) seek(playbackStart);
+        return;
+      }
+      stop();
+      playbackTrack = key === 'f5' ? selected : null;
+      const part = sequence.find((x) => x.i === editMeasure);
+      playbackStart = part.start + (cell ? +cell.dataset.time - part.bar.start : 0);
+      seek(playbackStart);
+      start();
+    } else if (e.code === 'Space' && !e.target.closest('button,summary')) {
+      e.preventDefault();
+      if (!e.repeat) toggle();
     }
   });
   document.addEventListener('dragover', (e) => {
@@ -753,7 +1059,10 @@ export function initializeApp() {
       )
         return;
       e.preventDefault();
+      const point = target.matches('[data-string]') ? cursor(target) : null;
+      anchor = null;
       restoreHistory(direction);
+      if (point) focusCell(point.string, point.time);
     },
     true,
   ); // Run before controls that stop keyboard events from bubbling.
@@ -853,7 +1162,7 @@ export function initializeApp() {
         'aria-label',
         `Tempo at measure ${editMeasure + 1}, beat ${1 + (time - bar.start) / 4}`,
       );
-      input.title = 'Song tempo change (30–500 BPM). Clear to remove.';
+      input.title = 'Song tempo change (30–500 BPM, ⌘T / Ctrl+T from grid). Clear to remove.';
       input.onchange = () => {
         try {
           const value = input.value === '' ? null : Number(input.value);
@@ -934,6 +1243,7 @@ export function initializeApp() {
         control.setAttribute('aria-label', name);
         if (drumButtons) {
           control.type = 'button';
+          control.title = name + ' (0–9, x or * to add, Space to clear)';
           control.textContent = track.grid[string][step] === null ? '·' : '●';
           control.setAttribute('aria-pressed', track.grid[string][step] !== null);
           control.onclick = () => {
@@ -954,7 +1264,8 @@ export function initializeApp() {
             try {
               const value = parseFret(control.value, track.drums ? 127 : 99);
               stop();
-              track.grid[string][step] = value;
+              if (value === null || value === '*') replaceNotes(track, string, step, [value]);
+              else track.grid[string][step] = value;
               control.value = value ?? '';
               song = toSong(draft);
               persistDraft();
@@ -965,24 +1276,11 @@ export function initializeApp() {
             }
           };
           control.oninput = control.onchange;
-          control.onkeydown = (e) => {
-            const delta = {
-              ArrowRight: 1,
-              ArrowLeft: -1,
-              ArrowDown: columns.length,
-              ArrowUp: -columns.length,
-              Enter: 1,
-            }[e.key];
-            if (delta) {
-              e.preventDefault();
-              control.blur();
-              const inputs = [...table.querySelectorAll('input:not([type=number])')],
-                next = inputs.indexOf(control) + delta;
-              inputs[next]?.focus();
-              inputs[next]?.select();
-            }
-          };
         }
+        control.oncopy = control.onpaste = control.oncut = handleClipboard;
+        control.dataset.string = string;
+        control.dataset.time = time;
+        control.onkeydown = (e) => gridKey(e, columns, columnIndex, spacing);
         td.append(control);
         tr.append(td);
       }
@@ -1002,7 +1300,7 @@ export function initializeApp() {
   $('cancel-new').onclick = () => $('new-dialog').close();
   $('new-form').onsubmit = (e) => {
     e.preventDefault();
-    $('edit-resolution').value = '4';
+    $('edit-resolution').value = '1';
     draft = newDraft(
       $('new-title').value,
       +$('new-tempo').value,
@@ -1021,7 +1319,7 @@ export function initializeApp() {
       const restored = JSON.parse(localStorage.getItem(DRAFT_KEY));
       await createTbt(restored);
       draft = restored;
-      $('edit-resolution').value = '4';
+      $('edit-resolution').value = '1';
       editMeasure = 0;
       selected = 0;
       setup(toSong(draft));
@@ -1049,7 +1347,7 @@ export function initializeApp() {
       update();
     } catch (e) {
       error(e);
-      $('edit-resolution').value = '4';
+      $('edit-resolution').value = '1';
     }
   };
   function editStructure(action) {
@@ -1121,7 +1419,7 @@ export function initializeApp() {
     const minimized = $('workspace').classList.toggle('band-minimized');
     $('toggle-band').setAttribute('aria-expanded', String(!minimized));
     $('toggle-band').setAttribute('aria-label', minimized ? 'Expand band' : 'Minimize band');
-    $('toggle-band').title = minimized ? 'Expand band' : 'Minimize band';
+    $('toggle-band').title = focusedTitle(minimized ? 'Expand band' : 'Minimize band');
   };
   $('zoom').oninput = (e) => setZoom(+e.target.value);
   $('zoom-out').onclick = () => setZoom(+$('zoom').value - 10);
@@ -1139,7 +1437,8 @@ export function initializeApp() {
   document.querySelectorAll('.icon-select select').forEach((select) => {
     const updateTitle = () => {
       select.parentElement.title =
-        select.getAttribute('aria-label') + ': ' + (select.selectedOptions[0]?.textContent || '');
+        select.getAttribute('aria-label') + ': ' + (select.selectedOptions[0]?.textContent || '') +
+        (select.id === 'edit-measure' ? ' (⌘G / Ctrl+G)' : '');
     };
     select.addEventListener('change', updateTitle);
     new MutationObserver(updateTitle).observe(select, { childList: true });
