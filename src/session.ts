@@ -1,6 +1,7 @@
 import { BANKS, defaultBank } from '../static/soundbanks.mjs';
 
 export type Note = {
+  space: number;
   start: number;
   duration: number;
   string: number;

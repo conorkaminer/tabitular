@@ -6,7 +6,7 @@ import { bindBarClipboard } from './ui/bar-clipboard';
 import { $, error } from './ui/dom';
 import { createDraftHistory } from './ui/draft-history';
 import { bindFiles } from './ui/files';
-import { renderGrid } from './ui/grid';
+import { renderGrid, type PreviewCell } from './ui/grid';
 import { createGridKeys } from './ui/grid-keys';
 import { renderTracks } from './ui/mixer';
 import { createScoreView } from './ui/score';
@@ -27,7 +27,7 @@ export function initializeApp() {
     signal,
   );
 
-  const bars = bindBarClipboard(state, commitStructure);
+  const bars = bindBarClipboard(state, history.capture, commitStructure, signal);
 
   function renderScore() {
     if (!state.song) return;
@@ -100,9 +100,14 @@ export function initializeApp() {
   }
 
   // Keep the focused input mounted while a multi-digit fret is being typed.
-  function commit(mode?: 'input' | 'tempo') {
+  function commit(mode?: 'input' | 'tempo', preview?: PreviewCell) {
     transport.stop();
     state.song = toSong(state.draft);
+    if (preview) {
+      const track = state.song.tracks[state.selected];
+      const note = track.notes.find((n) => n.string === preview.string && n.space === preview.step);
+      if (note) void transport.preview(note, track);
+    }
     if (mode === 'tempo') transport.refreshTempo();
     if (mode !== 'input') renderScore();
     history.record();

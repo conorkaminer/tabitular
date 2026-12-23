@@ -9,7 +9,8 @@ import { renderTuning } from './tuning';
 
 type Track = Draft['tracks'][number];
 type Column = { step: number; time: number };
-type Commit = (mode?: 'input' | 'tempo') => void;
+export type PreviewCell = { string: number; step: number };
+type Commit = (mode?: 'input' | 'tempo', preview?: PreviewCell) => void;
 
 function renderToolbar(draft: Draft, track: Track, editMeasure: number) {
   const measures = $('edit-measure');
@@ -93,7 +94,7 @@ function noteControl(
     control.onclick = () => {
       track.grid[string][step] = track.grid[string][step] === null ? DRUMS[string].pitch : null;
 
-      commit();
+      commit(undefined, track.grid[string][step] === null ? undefined : { string, step });
     };
     return control;
   }
@@ -106,11 +107,12 @@ function noteControl(
   const edit = () => {
     try {
       const value = parseFret(control.value, track.drums ? 127 : 99);
+      const changed = value !== track.grid[string][step];
       if (value === null || value === '*') replaceNotes(track, string, step, [value]);
       else track.grid[string][step] = value;
       control.value = String(value ?? '');
 
-      commit('input');
+      commit('input', changed && typeof value === 'number' ? { string, step } : undefined);
     } catch (e) {
       error(e);
       control.value = String(track.grid[string][step] ?? '');

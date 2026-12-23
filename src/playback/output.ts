@@ -14,11 +14,11 @@ export function createOutput(state: Session) {
     await ctx.resume();
   }
 
-  async function prepare(useSamples: boolean) {
+  async function prepare(useSamples: boolean, tracks = state.song.tracks) {
     samples = useSamples;
     if (!samples) return;
     soundbankPlayer ??= new SoundbankPlayer(ctx);
-    await soundbankPlayer.prepare(state.song.tracks);
+    await soundbankPlayer.prepare(tracks);
   }
 
   function silence() {

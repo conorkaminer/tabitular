@@ -4,7 +4,7 @@ A React and TypeScript app for viewing `.tbt` files, playing tablature with bund
 
 All tracks appear together with measures aligned across rows. Select a track to edit it while keeping the other tracks visible.
 
-To copy bars, click the first bar and optionally Shift-click the last. Check **All tracks** to include the band, or leave it off to copy the selected track. Click **Copy bar**, select the destination, and click **Paste**. Outside the note grid, Cmd/Ctrl+C and Cmd/Ctrl+V also work. Inside the grid they still operate on notes. Paste replaces notes and articulations in existing bars of matching lengths, leaving text, tempo, instrument changes and repeats in place. Undo reverses the entire paste.
+To copy bars, click the first bar and optionally Shift-click the last. Check **All tracks** to include the band, or leave it off to copy the selected track. Click **Copy bar**, select the destination in this song or another Tabitular tab, and click **Paste bars**. The buttons use the system clipboard and may prompt for access. You can also use Cmd/Ctrl+C and Cmd/Ctrl+V outside the grid, even if the browser blocks the buttons. All-track pastes require matching track layouts in the same order. Inside the grid they still operate on notes. Paste replaces notes and articulations in existing bars of matching lengths, leaving text, tempo, instrument changes and repeats in place. Undo reverses the entire paste.
 
 Imported track text appears above and below the tablature at its original musical position, including in the selected measure’s editing grid. Text is preserved when saving, subdividing into triplets, or inserting and removing measures.
 

@@ -60,18 +60,6 @@ export function bindShortcuts(
         return;
       if (e.ctrlKey || e.metaKey) {
         if (e.shiftKey) return;
-        if (
-          !cell &&
-          state.draft &&
-          (key === 'c' || key === 'v') &&
-          !window.getSelection()?.toString()
-        ) {
-          const button = $(key === 'c' ? 'copy-bars' : 'paste-bars');
-          if (button.disabled) return;
-          e.preventDefault();
-          if (!e.repeat) button.click();
-          return;
-        }
         if (barControl) return;
         const id = { n: 'new-tab', o: 'file', s: 'save-tbt', g: 'edit-measure', m: 'tempo' }[key];
         if (!id || (!state.draft && !['n', 'o'].includes(key))) return;

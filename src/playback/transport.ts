@@ -109,6 +109,23 @@ export function createTransport(state: Session, moveCursor: Cursor, signal: Abor
     }
   }
 
+  async function preview(note: Note, track: Track) {
+    const request = ++requestId;
+    try {
+      await output.resume();
+      if (request !== requestId) return;
+      // Load only the edited pitch. A missing sample can still use the synth.
+      await output
+        .prepare(device.value === 'soundbank', [{ ...track, notes: [note] }])
+        .catch(() => {
+          if (request === requestId) return output.prepare(false);
+        });
+      if (request === requestId) output.play(note, track, output.time, 0.32);
+    } catch (e) {
+      if (request === requestId) error(e);
+    }
+  }
+
   function toggle() {
     if (playing || loading) pause();
     else start();
@@ -200,6 +217,7 @@ export function createTransport(state: Session, moveCursor: Cursor, signal: Abor
 
   return {
     setSong,
+    preview,
     start,
     pause,
     stop,

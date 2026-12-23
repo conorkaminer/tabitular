@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { copyBars, pasteBars } from './src/core/bars.mjs';
+import { copyBars, decodeBars, encodeBars, pasteBars } from './src/core/bars.mjs';
 import { enableTriplets, newDraft } from './static/editor.mjs';
 
 test('overlapping bar pastes preserve a snapshot including rests and articulations', () => {
@@ -56,7 +56,7 @@ test('invalid lengths, tracks, timing and overflow never partially overwrite not
   draft.tracks[0].grid[1][16] = 3;
   draft.tracks[2].grid[0][1] = 36;
   const clip = copyBars(draft, 0, 1, 0, true);
-  draft.tracks[2].times = Array.from({ length: 33 }, (_, i) => (i === 17 ? 17.5 : i));
+  draft.tracks[2].times = Array.from({ length: 33 }, (_, i) => (i === 17 ? 17.25 : i));
   const before = structuredClone(draft);
   assert.throws(() => pasteBars(draft, 1, 0, clip), /timing/);
   assert.throws(() => pasteBars(draft, 1, 0, copyBars(draft, 0, 2, 0, true)), /enough/);
@@ -70,4 +70,42 @@ test('invalid lengths, tracks, timing and overflow never partially overwrite not
   };
   assert.throws(() => pasteBars(draft, 1, 0, clip), /lengths/);
   assert.equal(draft.tracks[0].grid[1][16], 3);
+});
+
+test('native clipboard transfers a triplet band between independent songs', () => {
+  const source = newDraft('Source', 120, 2, true);
+  enableTriplets(source);
+  source.tracks[0].grid[2][49] = 7;
+  source.tracks[0].notes = [{ string: 2, space: 49, effect: 'h' }];
+  source.tracks[2].grid[3][55] = 46;
+  const text = encodeBars(copyBars(source, 1, 1, 0, true));
+  assert.ok(!text.includes('Source'));
+  const draft = newDraft('Destination', 90, 4, true);
+  draft.tracks[0].grid[0][3] = 4;
+  pasteBars(draft, 2, 1, decodeBars(text.replace('\n', '\r\n')));
+  assert.equal(draft.tracks[0].grid[2][97], 7);
+  assert.equal(draft.tracks[0].notes[0].effect, 'h');
+  assert.equal(draft.tracks[2].grid[3][103], 46);
+  assert.equal(draft.tracks[0].grid[0][9], 4);
+  assert.equal(draft.tempo, 90);
+});
+
+test('plain text, broken payloads and invalid notes are rejected before paste', () => {
+  const draft = newDraft('Song', 120, 1, false);
+  const clip = copyBars(draft, 0, 1, 0, false);
+  const text = encodeBars(clip);
+  assert.throws(() => decodeBars('unrelated text'));
+  assert.throws(() => decodeBars(text.slice(0, -1)));
+  for (const mutate of [
+    (c) => c.tracks.push(c.tracks[0]),
+    (c) => (c.lengths[0] = null),
+    (c) => (c.tracks[0].offsets[1] = 0),
+    (c) => (c.tracks[0].rows[0].values[0] = '<svg>'),
+    (c) => c.tracks[0].rows[0].values.pop(),
+    (c) => c.tracks[0].rows[0].effects.push({ offset: 32, effect: 'p' }),
+  ]) {
+    const invalid = structuredClone(clip);
+    mutate(invalid);
+    assert.throws(() => decodeBars(encodeBars(invalid)), /Invalid bar/);
+  }
 });
