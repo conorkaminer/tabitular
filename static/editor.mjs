@@ -44,11 +44,16 @@ export function newDraft(title, tempo, measures, band) {
 }
 export function fromSong(song) {
   const { encoding, ...source } = song;
+  // Reuse uniform subdivisions when reopening a score instead of multiplying them again.
+  const gridScale = [2, 3, 6].find((scale) =>
+    song.tracks.every((t) => t.times?.every((time, i) => Math.abs(time - i / scale) < 1e-8)),
+  );
   return {
     title: song.title || song.filename.replace(/\.tbt$/i, ''),
     tempo: song.tempo,
     measures: song.bars.length,
-    ...(encoding ? { encoding } : {}),
+    ...(gridScale ? { gridScale } : {}),
+    ...(encoding ? { encoding: gridScale ? { ...encoding, gridScale } : encoding } : {}),
     source,
     tracks: song.tracks.map((track) => {
       const spaces = track.times ? track.times.length - 1 : Math.ceil(track.length);
@@ -170,27 +175,46 @@ export function parseFret(text, maximum = 99) {
   return Number(value);
 }
 
-// Three substeps per original space keep straight notes and triplets on one grid.
 export function enableTriplets(draft) {
-  if (draft.gridScale === 3) return;
-  if (draft.tracks.some((track) => track.grid[0].length * 3 > 32000))
-    throw Error('This track is too long to subdivide into triplets.');
+  ensureGridScale(draft, 3);
+}
+
+// Each sixteenth needs two steps for 32nds, three for triplets, or six for both.
+export function ensureGridScale(draft, denominator) {
+  const current = draft.gridScale ?? 1;
+  if (current % denominator === 0) return false;
+  const scale = [2, 3, 6].find((n) => n % current === 0 && n % denominator === 0);
+  if (!scale) throw Error('Unsupported grid subdivision.');
+  const factor = scale / current;
+  if (draft.tracks.some((track) => track.grid[0].length * factor > 32000))
+    throw Error('This track is too long for the selected subdivision.');
   for (const track of draft.tracks) {
     const times = trackTimes(track);
     const refined = [];
     for (let i = 0; i < times.length - 1; i++)
-      for (let j = 0; j < 3; j++) refined.push(times[i] + ((times[i + 1] - times[i]) * j) / 3);
+      for (let j = 0; j < factor; j++)
+        refined.push(times[i] + ((times[i + 1] - times[i]) * j) / factor);
     refined.push(times.at(-1));
     track.times = refined;
-    track.grid = track.grid.map((row) => row.flatMap((fret) => [fret, null, null]));
+    track.grid = track.grid.map((row) => {
+      const cells = Array(row.length * factor).fill(null);
+      row.forEach((fret, i) => (cells[i * factor] = fret));
+      return cells;
+    });
     if (track.rawRows)
-      track.rawRows = track.rawRows.flatMap((row) => [row, Array(20).fill(0), Array(20).fill(0)]);
-    if (track.texts) track.texts = track.texts.map((text) => ({ ...text, space: text.space * 3 }));
-    if (track.notes) track.notes = track.notes.map((note) => ({ ...note, space: note.space * 3 }));
-    if (track.changes)
-      track.changes = track.changes.map((change) => ({ ...change, space: change.space * 3 }));
+      track.rawRows = Array.from({ length: refined.length - 1 }, (_, i) =>
+        i % factor === 0 ? track.rawRows[i / factor] : Array(20).fill(0),
+      );
+    for (const key of ['texts', 'notes', 'changes'])
+      if (track[key])
+        track[key] = track[key].map((event) => ({ ...event, space: event.space * factor }));
   }
-  draft.gridScale = 3;
+  draft.gridScale = scale;
+  return true;
+}
+
+export function importedGridFactor(draft) {
+  return (draft.gridScale ?? 1) / (draft.encoding?.gridScale ?? 1);
 }
 export function gridColumns(draft, index, track, spacing) {
   const bar = measureGrid(draft, index);
@@ -221,7 +245,7 @@ export function prepareStructure(draft) {
   draft.tracks.forEach((track, index) => {
     track.sourceIndex = index;
     const original = draft.encoding?.rawnotes[index],
-      factor = draft.gridScale === 3 ? 3 : 1;
+      factor = importedGridFactor(draft);
     if (original)
       track.rawRows = Array.from({ length: track.grid[0].length }, (_, step) =>
         step % factor === 0
@@ -246,7 +270,7 @@ export function addTrack(draft, kind) {
 }
 
 // Keep the editable grid, original TBT bytes and timed events in lockstep.
-// A triplet grid can have several cells per sixteenth, so these deltas differ.
+// A subdivided grid can have several cells per sixteenth, so these deltas differ.
 function spliceTrack(track, times, start, end, inserted, timeDelta) {
   const removed = end - start;
   const spaceDelta = inserted.length - removed;

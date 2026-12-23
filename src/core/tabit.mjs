@@ -1,4 +1,4 @@
-import { prepareStructure } from '../../static/editor.mjs';
+import { importedGridFactor, prepareStructure } from '../../static/editor.mjs';
 import { Reader, concat, number, stringBytes, compress, crc32 } from './binary.mjs';
 const standard = [40, 45, 50, 55, 59, 64, 69, 74];
 const textDecoder = new TextDecoder('windows-1252');
@@ -254,7 +254,7 @@ function timingBytes(track) {
       denominator++;
     const numerator = Math.round(duration * denominator);
     if (denominator > 255 || numerator < 1 || numerator > 255)
-      throw Error('This file’s timing cannot be subdivided into triplets.');
+      throw Error('This file’s timing cannot be saved at this subdivision.');
     raw.set([numerator, denominator], i * 2);
   }
   return runs(raw);
@@ -348,7 +348,8 @@ async function createImportedTbt(draft) {
   let prefix = encoding.prefix,
     suffix = encoding.suffix,
     shift = 0;
-  if (draft.gridScale === 3) {
+  const factor = importedGridFactor(draft);
+  if (factor > 1) {
     const reader = new Reader(Uint8Array.from(suffix));
     if (header[11] & 16) for (const rows of encoding.rawnotes) reader.runs(rows.length / 10);
     const changes = [];
@@ -358,7 +359,7 @@ async function createImportedTbt(draft) {
           records = [];
         while (block.pos < block.data.length) {
           const delta = block.num(2);
-          records.push(number(delta * 3, 2), block.read(6));
+          records.push(number(delta * factor, 2), block.read(6));
         }
         const bytes = concat(...records);
         changes.push(number(bytes.length, 4), bytes);
@@ -383,8 +384,7 @@ async function createImportedTbt(draft) {
   const tempo = integer(draft.tempo, 30, 500, 'Tempo');
   if (tracks.length !== header[5]) throw Error('Imported track count changed');
   const raw = tracks.map((track, i) => {
-    const original = Uint8Array.from(encoding.rawnotes[i]),
-      factor = draft.gridScale === 3 ? 3 : 1;
+    const original = Uint8Array.from(encoding.rawnotes[i]);
     const rows = new Uint8Array(original.length * factor),
       spaces = rows.length / 20;
     for (let step = 0; step < original.length / 20; step++)
@@ -454,7 +454,8 @@ export async function createTbt(draft) {
     throw Error('Expected a score object');
   const tempo = integer(draft.tempo, 30, 500, 'Tempo'),
     measures = integer(draft.measures, 1, 256, 'Measure count'),
-    spaces = measures * 16 * (draft.gridScale === 3 ? 3 : 1);
+    scale = integer(draft.gridScale ?? 1, 1, 6, 'Grid scale'),
+    spaces = measures * 16 * scale;
   if (!Array.isArray(draft.tracks) || draft.tracks.length < 1 || draft.tracks.length > 15)
     throw Error('A score needs 1–15 tracks');
   const tracks = draft.tracks.map((t) => {
@@ -508,13 +509,13 @@ export async function createTbt(draft) {
   const body = concat(
     ...Array.from({ length: measures }, () => Uint8Array.of(16, 0, 0, 0, 0, 0)),
     ...tracks.map((t) => runs(t.raw)),
-    ...(draft.gridScale === 3 ? tracks.map(timingBytes) : []),
+    ...(scale > 1 ? tracks.map(timingBytes) : []),
   );
   const metadata = await compress(meta),
     payload = concat(metadata, await compress(body)),
     header = new Uint8Array(64);
   header.set([84, 66, 84, 112, Math.min(255, tempo), n, 3, 50, 46, 48]);
-  header[11] = 11 | (draft.gridScale === 3 ? 16 : 0);
+  header[11] = 11 | (scale > 1 ? 16 : 0);
   header.set(number(measures, 2), 40);
   header.set(number(tempo, 2), 46);
   header.set(number(metadata.length, 4), 48);

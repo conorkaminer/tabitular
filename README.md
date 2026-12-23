@@ -8,7 +8,7 @@ To copy bars, click the first bar and optionally Shift-click the last. Check **A
 
 Imported track text appears above and below the tablature at its original musical position, including in the selected measure’s editing grid. Text is preserved when saving, subdividing into triplets, or inserting and removing measures.
 
-Choose quarter, eighth, or sixteenth **triplets** from the Compose **Grid** menu. Straight and triplet notes can share a measure; their timing is preserved in playback, browser drafts, `.tbt` downloads, and MIDI exports.
+Use **Grid** to choose straight notes or triplets from quarter through 32nd notes. You can mix them in a measure. Playback, browser drafts, `.tbt` downloads, and MIDI exports preserve their timing.
 
 Select a guitar or bass track and choose **Tuning → Custom…** to set each open string’s note and octave. Use **−** and **+** to move by one semitone. String 1 is the top row of the tab. **Apply tuning** changes the whole track while keeping fret numbers in place. **Standard** and **Drop D** reset all strings on six-string guitar and four-string bass.
 

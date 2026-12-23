@@ -197,6 +197,33 @@ test('editing preserves variable bars, fractional timing, repeats, effects and t
   assert.deepEqual((await parse(await createTbt(restored))).tracks[0].changes, []);
 });
 
+test('32nd notes keep timing on save, reopen, and further subdivision', async () => {
+  const { ensureGridScale, fromSong, toSong } = await import('./static/editor.mjs');
+  const draft = newDraft('32nds', 120, 2, true);
+  ensureGridScale(draft, 2);
+  const [guitar] = draft.tracks;
+  for (const step of [0, 1, 31, 32]) guitar.grid[0][step] = 5;
+  guitar.notes = [{ string: 0, space: 1, effect: 'h' }];
+  guitar.changes = [{ space: 31, start: 15.5, effect: 3, value: 90 }];
+  const saved = await parse(await createTbt(JSON.parse(JSON.stringify(draft))), '32.tbt', true);
+  assert.deepEqual(
+    saved.tracks[0].notes.map((note) => note.start),
+    [0, 0.5, 15.5, 16],
+  );
+  assert.equal(saved.tracks[0].notes[0].duration, 0.5);
+  assert.equal(saved.length, 32);
+  assert.deepEqual(midi(saved), midi(toSong(draft)));
+
+  const imported = fromSong(saved);
+  assert.equal(ensureGridScale(imported, 2), false);
+  ensureGridScale(imported, 3);
+  const mixed = await parse(await createTbt(imported), 'mixed.tbt', true);
+  assert.equal(mixed.tracks[0].notes[1].effect, 'h');
+  assert.equal(mixed.tracks[0].changes[0].start, 15.5);
+  assert.equal(mixed.tracks[0].times.length, 193);
+  assert.deepEqual(midi(mixed), midi(saved));
+});
+
 test('triplet timing round trips through TBT, browser restore and MIDI', async () => {
   const { enableTriplets, toSong, fromSong } = await import('./static/editor.mjs');
   const draft = newDraft('Triplets', 120, 2, true);

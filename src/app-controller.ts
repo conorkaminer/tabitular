@@ -1,4 +1,10 @@
-import { addTrack, changeMeasure, enableTriplets, removeTrack, toSong } from '../static/editor.mjs';
+import {
+  addTrack,
+  changeMeasure,
+  ensureGridScale,
+  removeTrack,
+  toSong,
+} from '../static/editor.mjs';
 import { BANKS } from '../static/soundbanks.mjs';
 import { createTransport } from './playback/transport';
 import { createSession, syncMixer, type Draft } from './session';
@@ -159,8 +165,8 @@ export function initializeApp() {
   $('edit-measure').onchange = () => select(state.selected, +$('edit-measure').value);
   $('edit-resolution').onchange = () => {
     try {
-      if ($('edit-resolution').value.includes('/')) {
-        enableTriplets(state.draft);
+      const denominator = Number($('edit-resolution').value.split('/')[1] ?? 1);
+      if (ensureGridScale(state.draft, denominator)) {
         state.song = toSong(state.draft);
         history.record();
       }
@@ -168,6 +174,7 @@ export function initializeApp() {
     } catch (e) {
       error(e);
       $('edit-resolution').value = '1';
+      renderScore();
     }
   };
   $('add-measure').onclick = () =>

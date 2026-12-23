@@ -147,7 +147,7 @@ export function renderGrid(state: Session, keys: GridKeys, commit: Commit) {
     th.textContent =
       Math.abs(col / 4 - Math.round(col / 4)) < 1e-8
         ? String(Math.round(col / 4) + 1)
-        : resolution.length > 1
+        : resolution[1] === 3
           ? '³'
           : Number.isInteger(col)
             ? ['', 'e', '&', 'a'][col % 4]

@@ -21,7 +21,9 @@ export function createDraftHistory(state: Session, onRestore: () => void, signal
     };
   }
 
-  function capture() {
+  function capture(event?: Event) {
+    // The select already shows the new subdivision before the draft has been refined.
+    if (event?.target === $('edit-resolution')) return;
     if (state.draft) history.context(snapshot());
   }
   for (const event of ['beforeinput', 'change', 'click'])

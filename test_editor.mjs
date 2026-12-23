@@ -6,6 +6,7 @@ import {
   toSong,
   parseFret,
   enableTriplets,
+  ensureGridScale,
   gridColumns,
 } from './static/editor.mjs';
 
@@ -33,6 +34,30 @@ test('new band contains correctly pitched guitar, bass and GM drums', () => {
   assert.equal(song.tracks[1].notes[0].pitch, 31);
   assert.equal(song.tracks[2].notes[0].pitch, 36);
   assert.equal(song.bars.length, 2);
+});
+
+test('32nds and triplets share the same bar in either order without shifting notes', () => {
+  for (const first of [2, 3]) {
+    const draft = newDraft('Mixed grid', 120, 2, true);
+    const [guitar, bass] = draft.tracks;
+    guitar.grid[0][16] = 7;
+    ensureGridScale(draft, first);
+    guitar.grid[0][1] = 5;
+    ensureGridScale(draft, first === 2 ? 3 : 2);
+    assert.equal(ensureGridScale(draft, 2), false);
+    assert.equal(ensureGridScale(draft, 3), false);
+    assert.equal(guitar.grid[0].length, 192);
+    assert.deepEqual(
+      gridColumns(draft, 1, bass, 1 / 2).map((c) => c.time),
+      Array.from({ length: 32 }, (_, i) => 16 + i / 2),
+    );
+    assert.equal(gridColumns(draft, 0, bass, 1 / 3).length, 48);
+    assert.ok(gridColumns(draft, 0, guitar, 1).some((c) => c.time === 1 / first));
+    assert.deepEqual(
+      toSong(draft).tracks[0].notes.map((note) => note.start),
+      [1 / first, 16],
+    );
+  }
 });
 test('frets preserve empty spaces, mute and stop; invalid entries are rejected', () => {
   assert.equal(parseFret(''), null);

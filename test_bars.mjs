@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { copyBars, decodeBars, encodeBars, pasteBars } from './src/core/bars.mjs';
-import { enableTriplets, newDraft } from './static/editor.mjs';
+import { enableTriplets, ensureGridScale, newDraft, toSong } from './static/editor.mjs';
 
 test('overlapping bar pastes preserve a snapshot including rests and articulations', () => {
   const draft = newDraft('Bars', 120, 4, true);
@@ -88,6 +88,20 @@ test('native clipboard transfers a triplet band between independent songs', () =
   assert.equal(draft.tracks[2].grid[3][103], 46);
   assert.equal(draft.tracks[0].grid[0][9], 4);
   assert.equal(draft.tempo, 90);
+});
+
+test('pasting 32nds into a triplet grid preserves both rhythms', () => {
+  const source = newDraft('Source', 120, 1, false);
+  ensureGridScale(source, 2);
+  source.tracks[0].grid[0][1] = 8;
+  const dest = newDraft('Destination', 120, 2, false);
+  enableTriplets(dest);
+  dest.tracks[0].grid[0][2] = 5;
+  pasteBars(dest, 1, 0, copyBars(source, 0, 1, 0, false));
+  assert.deepEqual(
+    toSong(dest).tracks[0].notes.map((n) => n.start),
+    [2 / 3, 16.5],
+  );
 });
 
 test('plain text, broken payloads and invalid notes are rejected before paste', () => {

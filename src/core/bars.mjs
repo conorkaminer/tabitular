@@ -1,4 +1,4 @@
-import { enableTriplets, measureGrid } from '../../static/editor.mjs';
+import { ensureGridScale, measureGrid } from '../../static/editor.mjs';
 import { readNotes, replaceNotes, stepAt } from '../../static/keyboard.mjs';
 
 function span(draft, first, count) {
@@ -41,10 +41,20 @@ export function pasteBars(draft, first, selected, clip) {
   try {
     writeBars(draft, first, selected, clip);
   } catch (err) {
-    if (!(err instanceof TimingMismatch) || draft.gridScale === 3) throw err;
-    // Try triplets on a separate draft so incompatible timing leaves the song intact.
+    if (!(err instanceof TimingMismatch)) throw err;
+    // Only occupied cells need to fit. Ignore spare subdivisions in the source.
+    const scale = [2, 3, 6].find((n) =>
+      clip.tracks.every(({ offsets, rows }) =>
+        offsets.every(
+          (time, i) =>
+            Math.abs(time * n - Math.round(time * n)) < 1e-8 ||
+            rows.every((r) => r.values[i] == null),
+        ),
+      ),
+    );
+    // Refine a copy so incompatible timing leaves the song intact.
     const refined = structuredClone(draft);
-    enableTriplets(refined);
+    if (!ensureGridScale(refined, scale ?? 6)) throw err;
     writeBars(refined, first, selected, clip);
     draft.tracks = refined.tracks;
     draft.gridScale = refined.gridScale;
