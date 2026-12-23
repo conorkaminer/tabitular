@@ -1,4 +1,4 @@
-import { BANKS, defaultBank, programAt, SoundbankPlayer } from '../../static/soundbanks.mjs';
+import { defaultBank, programAt, SoundbankPlayer } from '../../static/soundbanks.mjs';
 import type { Note, Session, Track } from '../session';
 
 export function createOutput(state: Session) {
@@ -18,7 +18,7 @@ export function createOutput(state: Session) {
     samples = useSamples;
     if (!samples) return;
     soundbankPlayer ??= new SoundbankPlayer(ctx);
-    await soundbankPlayer.prepare(state.song.tracks, state.bankChoices);
+    await soundbankPlayer.prepare(state.song.tracks);
   }
 
   function silence() {
@@ -38,13 +38,13 @@ export function createOutput(state: Session) {
   }
 
   function play(n: Note, t: Track, when: number, duration: number) {
-    const { bankChoices, gains } = state;
+    const { gains } = state;
     const i = t.index;
     if (midiOut) {
       const ch = t.drums ? 9 : i + (i >= 9 ? 1 : 0),
         stamp = performance.now() + Math.max(0, when - ctx.currentTime) * 1000;
       const pitch = Math.max(0, Math.min(127, n.pitch));
-      const program = BANKS[bankChoices[i]]?.program ?? programAt(t, n.start);
+      const program = programAt(t, n.start);
       if (midiPrograms.get(ch) !== program) {
         midiOut.send([0xc0 | ch, program], stamp);
         midiPrograms.set(ch, program);
@@ -56,7 +56,7 @@ export function createOutput(state: Session) {
     if (
       samples &&
       soundbankPlayer?.play(
-        bankChoices[i] || defaultBank(t, n.start),
+        defaultBank(t, n.start),
         n.pitch,
         when,
         duration,

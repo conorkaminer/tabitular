@@ -101,7 +101,7 @@ export function createScoreView(state: Session, signal: AbortSignal) {
     }
   }
 
-  function render(select: (track: number, measure?: number) => void) {
+  function render(select: (track: number, measure?: number, extend?: boolean) => void) {
     const { song, selected, editMeasure } = state;
     const grid = $('note-grid');
     grid.remove();
@@ -156,7 +156,8 @@ export function createScoreView(state: Session, signal: AbortSignal) {
         svg.setAttribute('aria-label', name + ', measure ' + (i + 1));
         cursors[i].push({ measure: m, line: svg.querySelector('.cursor'), width: w });
         m.onclick = (e) => {
-          if (!(e.target as Element).closest('input,button,select')) select(trackIndex, i);
+          if (!(e.target as Element).closest('input,button,select'))
+            select(trackIndex, i, e.shiftKey);
         };
         system.append(m);
         if (trackIndex === selected && i === editMeasure) {

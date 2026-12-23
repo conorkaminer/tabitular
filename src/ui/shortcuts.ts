@@ -18,7 +18,7 @@ export function bindShortcuts(
         e.isComposing ||
         e.altKey ||
         !(e.metaKey || e.ctrlKey) ||
-        $('new-dialog').open
+        document.querySelector('dialog[open]')
       )
         return;
       const key = e.key.toLowerCase();
@@ -46,13 +46,33 @@ export function bindShortcuts(
   document.addEventListener(
     'keydown',
     (e) => {
-      if (e.defaultPrevented || e.altKey || e.isComposing || $('new-dialog').open) return;
+      if (e.defaultPrevented || e.altKey || e.isComposing || document.querySelector('dialog[open]'))
+        return;
       const target = e.target as HTMLElement;
       const cell = target.closest<HTMLElement>('[data-string]'),
         key = e.key.toLowerCase();
-      if (!cell && (target.isContentEditable || target.closest('input,select,textarea'))) return;
+      const barControl = target.matches('#bar-all, #edit-measure');
+      if (
+        !cell &&
+        !barControl &&
+        (target.isContentEditable || target.closest('input,select,textarea'))
+      )
+        return;
       if (e.ctrlKey || e.metaKey) {
         if (e.shiftKey) return;
+        if (
+          !cell &&
+          state.draft &&
+          (key === 'c' || key === 'v') &&
+          !window.getSelection()?.toString()
+        ) {
+          const button = $(key === 'c' ? 'copy-bars' : 'paste-bars');
+          if (button.disabled) return;
+          e.preventDefault();
+          if (!e.repeat) button.click();
+          return;
+        }
+        if (barControl) return;
         const id = { n: 'new-tab', o: 'file', s: 'save-tbt', g: 'edit-measure', m: 'tempo' }[key];
         if (!id || (!state.draft && !['n', 'o'].includes(key))) return;
         e.preventDefault();
@@ -75,7 +95,7 @@ export function bindShortcuts(
 
         if (key === 'f8') return transport.stopFromKeyboard();
         transport.playFromCursor(key === 'f5', cell ? +cell.dataset.time : undefined);
-      } else if (e.code === 'Space' && !target.closest('button,summary')) {
+      } else if (e.code === 'Space' && !barControl && !target.closest('button,summary')) {
         e.preventDefault();
         if (!e.repeat) transport.toggle();
       }

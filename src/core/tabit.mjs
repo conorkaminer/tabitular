@@ -1,3 +1,4 @@
+import { prepareStructure } from '../../static/editor.mjs';
 import { Reader, concat, number, stringBytes, compress, crc32 } from './binary.mjs';
 const standard = [40, 45, 50, 55, 59, 64, 69, 74];
 const textDecoder = new TextDecoder('windows-1252');
@@ -277,20 +278,22 @@ function writeTrackTexts(raw, track) {
     raw[space * 20 + (text.line === 'top' ? 17 : 18)] = bytes[0];
   }
 }
-function writeLegacyTempos(raw, track) {
+function writeLegacyChanges(raw, track) {
   for (let p = 0; p < raw.length / 20; p++)
-    if ([84, 116].includes(raw[p * 20 + 16])) raw[p * 20 + 16] = raw[p * 20 + 19] = 0;
+    if ([84, 116, 73].includes(raw[p * 20 + 16])) raw[p * 20 + 16] = raw[p * 20 + 19] = 0;
   for (const c of track.changes ?? [])
-    if (c.effect === 3) {
-      const space = integer(c.space, 0, raw.length / 20 - 1, 'Tempo position'),
-        value = integer(c.value, 30, 500, 'Tempo change');
-      if (raw[space * 20 + 16])
-        throw Error('A different effect already occupies this tempo position.');
-      raw[space * 20 + 16] = value > 255 ? 116 : 84;
+    if (c.effect === 3 || c.effect === 4) {
+      const space = integer(c.space, 0, raw.length / 20 - 1, 'Change position'),
+        instrument = c.effect === 4,
+        value = instrument
+          ? integer(c.value, 0, 255, 'Instrument change')
+          : integer(c.value, 30, 500, 'Tempo change');
+      if (raw[space * 20 + 16]) throw Error('A different effect already occupies this position.');
+      raw[space * 20 + 16] = instrument ? 73 : value > 255 ? 116 : 84;
       raw[space * 20 + 19] = value > 255 ? value - 250 : value;
     }
 }
-function replaceModernTempos(suffix, header, tracks) {
+function replaceModernChanges(suffix, header, tracks) {
   const reader = new Reader(Uint8Array.from(suffix)),
     timing = [];
   if (header[11] & 16)
@@ -302,20 +305,27 @@ function replaceModernTempos(suffix, header, tracks) {
   const blocks = tracks.map((track) => {
     const block = new Reader(reader.read(reader.num(4))),
       records = [];
+    const instrumentData = new Map();
     let space = 0;
     while (block.pos < block.data.length) {
       space += block.num(2);
       const bytes = block.read(6);
-      if (bytes[0] !== 3 || bytes[1] !== 0) records.push({ space, bytes });
+      if (bytes[0] === 4 && bytes[1] === 0) instrumentData.set(space, bytes.slice(2, 4));
+      else if (bytes[0] !== 3 || bytes[1] !== 0) records.push({ space, bytes });
     }
     for (const c of track.changes ?? [])
-      if (c.effect === 3)
+      if (c.effect === 3 || c.effect === 4)
         records.push({
-          space: integer(c.space, 0, track.grid[0].length - 1, 'Tempo position'),
+          space: integer(c.space, 0, track.grid[0].length - 1, 'Change position'),
           bytes: concat(
-            number(3, 2),
-            number(0, 2),
-            number(integer(c.value, 30, 500, 'Tempo change'), 2),
+            number(c.effect, 2),
+            (c.effect === 4 && instrumentData.get(c.space)) || number(0, 2),
+            number(
+              c.effect === 4
+                ? integer(c.value, 0, 65535, 'Instrument change')
+                : integer(c.value, 30, 500, 'Tempo change'),
+              2,
+            ),
           ),
         });
     records.sort((a, b) => a.space - b.space);
@@ -369,7 +379,7 @@ async function createImportedTbt(draft) {
     } else tracks.forEach((track, i) => meta.set(number(track.grid[0].length, 4), i * 4));
     header[11] |= 16;
   }
-  if (header[3] >= 0x71) suffix = replaceModernTempos(suffix, header, tracks);
+  if (header[3] >= 0x71) suffix = replaceModernChanges(suffix, header, tracks);
   const tempo = integer(draft.tempo, 30, 500, 'Tempo');
   if (tracks.length !== header[5]) throw Error('Imported track count changed');
   const raw = tracks.map((track, i) => {
@@ -406,7 +416,7 @@ async function createImportedTbt(draft) {
     });
     writeNoteEffects(rows, track);
     writeTrackTexts(rows, track);
-    if (header[3] <= 0x70) writeLegacyTempos(rows, track);
+    if (header[3] <= 0x70) writeLegacyChanges(rows, track);
     return runs(rows);
   });
   const metadata = await compress(meta),
@@ -422,6 +432,23 @@ async function createImportedTbt(draft) {
 }
 export async function createTbt(draft) {
   if (draft?.structureEdited) return createStructuredTbt(draft);
+  // Legacy rows have only one effect slot. Upgrade a copy when effects overlap.
+  if (
+    (draft?.encoding?.header[3] ?? 0x70) <= 0x70 &&
+    Array.isArray(draft?.tracks) &&
+    draft.tracks.some((track) => {
+      const spaces = new Set();
+      for (const c of track.changes ?? []) {
+        if (spaces.has(c.space)) return true;
+        spaces.add(c.space);
+      }
+      return false;
+    })
+  ) {
+    const copy = { ...draft, tracks: draft.tracks.map((track) => ({ ...track })) };
+    prepareStructure(copy);
+    return createStructuredTbt(copy);
+  }
   if (draft?.encoding) return createImportedTbt(draft);
   if (!draft || typeof draft !== 'object' || Array.isArray(draft))
     throw Error('Expected a score object');
@@ -448,7 +475,7 @@ export async function createTbt(draft) {
     });
     writeNoteEffects(raw, t);
     writeTrackTexts(raw, t);
-    writeLegacyTempos(raw, t);
+    writeLegacyChanges(raw, t);
     return { ...t, raw };
   });
   const n = tracks.length,

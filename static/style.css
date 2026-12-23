@@ -1395,3 +1395,76 @@ body.workspace-open {
 .note-grid [data-string].range {
   background: #c2dbb3;
 }
+
+.workspace-open .edit-toolbar .tuning-menu {
+  width: auto;
+}
+#tuning-dialog {
+  padding: clamp(16px, 5vw, 30px);
+}
+#tuning-title {
+  margin: 6px 0;
+}
+.tuning-row {
+  display: grid;
+  grid-template-columns: 0.7fr 1fr 1fr auto;
+  align-items: center;
+  text-align: center;
+  gap: 8px;
+  margin: 8px 0;
+  font-size: 14px;
+}
+.tuning-row select {
+  min-width: 0;
+  margin: 0;
+  padding: 8px 4px;
+  text-align: center;
+}
+.tuning-head {
+  margin-top: 20px;
+  font-size: 12px;
+  color: var(--green);
+}
+.tuning-row > :last-child {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+  width: 82px;
+}
+.tuning-row button {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.note-grid .instrument-row td {
+  background: none;
+}
+.note-grid .instrument-row button {
+  color: #697662;
+  font-size: 11px;
+  border-radius: 4px;
+}
+.note-grid .instrument-row .has-change {
+  background: var(--green);
+  color: white;
+  font-weight: bold;
+}
+
+.bar-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+#bar-all {
+  accent-color: var(--green);
+}
+#score .measure.bar-range {
+  background: #edf3e7;
+  box-shadow: inset 0 2px var(--green);
+}
+#score .measure svg {
+  user-select: none;
+}

@@ -61,14 +61,12 @@ export function renderTracks(state: Session, actions: MixerActions) {
     el.querySelector('.track-top').append(remove);
     const label = document.createElement('label');
     label.className = 'sound-label';
-    label.textContent = 'SOUND';
+    label.textContent = 'START SOUND';
     const selectBank = document.createElement('select');
     selectBank.className = 'sound-select';
     selectBank.setAttribute('aria-label', 'Sound for track ' + (i + 1));
 
-    selectBank.add(
-      new Option('From file · ' + (BANKS[defaultBank(t)]?.label || 'Basic synth'), ''),
-    );
+    selectBank.add(new Option('Default · ' + (BANKS[defaultBank(t)]?.label || 'Basic synth'), ''));
     for (const [key, bank] of Object.entries(BANKS)) {
       if (('drums' in bank && bank.drums) === t.drums) selectBank.add(new Option(bank.label, key));
     }

@@ -171,6 +171,11 @@ export function createGridKeys(state: Session, actions: Actions, signal: AbortSi
       navigate(point, key, columns, column, ctrl, e.shiftKey);
       return;
     }
+    if (!ctrl && key === 'i' && !track.drums) {
+      e.preventDefault();
+      $('note-grid').querySelector<HTMLButtonElement>(`[data-instrument="${step}"]`)?.click();
+      return;
+    }
     if ((ctrl && key === 't') || (!ctrl && key === 'f')) {
       e.preventDefault();
       const input = $('note-grid').querySelectorAll<HTMLInputElement>('input[type=number]')[column];

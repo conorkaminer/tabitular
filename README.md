@@ -4,9 +4,15 @@ A React and TypeScript app for viewing `.tbt` files, playing tablature with bund
 
 All tracks appear together with measures aligned across rows. Select a track to edit it while keeping the other tracks visible.
 
+To copy bars, click the first bar and optionally Shift-click the last. Check **All tracks** to include the band, or leave it off to copy the selected track. Click **Copy bar**, select the destination, and click **Paste**. Outside the note grid, Cmd/Ctrl+C and Cmd/Ctrl+V also work. Inside the grid they still operate on notes. Paste replaces notes and articulations in existing bars of matching lengths, leaving text, tempo, instrument changes and repeats in place. Undo reverses the entire paste.
+
 Imported track text appears above and below the tablature at its original musical position, including in the selected measure’s editing grid. Text is preserved when saving, subdividing into triplets, or inserting and removing measures.
 
 Choose quarter, eighth, or sixteenth **triplets** from the Compose **Grid** menu. Straight and triplet notes can share a measure; their timing is preserved in playback, browser drafts, `.tbt` downloads, and MIDI exports.
+
+Select a guitar or bass track and choose **Tuning → Custom…** to set each open string’s note and octave. Use **−** and **+** to move by one semitone. String 1 is the top row of the tab. **Apply tuning** changes the whole track while keeping fret numbers in place. **Standard** and **Drop D** reset all strings on six-string guitar and four-string bass.
+
+On a non-drum track, click **+** in the **Inst** row or press **I** in a fret cell. Choose a General MIDI instrument and click **Save**. Click its number to edit or remove it. **Start sound** sets the track’s initial instrument. Each change applies to notes starting there until the next change. The picker shows which local sample or synth will play.
 
 Use **Undo** and **Redo** in the Compose toolbar to restore edits to notes, drums, tempo, tuning, instruments, tracks, and measures. Keyboard shortcuts: **Cmd/Ctrl+Z** to undo, **Cmd/Ctrl+Shift+Z** or **Ctrl+Y** to redo. History keeps the last 100 edits for the current composition and resets when you create, open, or restore a draft. Undo and redo also update the browser-saved draft.
 

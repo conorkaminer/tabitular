@@ -4,6 +4,8 @@ import { tempoChanges } from '../core/tempo.mjs';
 import { noteName, type Session, type Draft } from '../session';
 import { $, error } from './dom';
 import type { GridKeys } from './grid-keys';
+import { instrumentRow } from './instruments';
+import { renderTuning } from './tuning';
 
 type Track = Draft['tracks'][number];
 type Column = { step: number; time: number };
@@ -16,11 +18,7 @@ function renderToolbar(draft: Draft, track: Track, editMeasure: number) {
       ...Array.from({ length: draft.measures }, (_, i) => new Option(String(i + 1), String(i))),
     );
   measures.value = String(editMeasure);
-  $('edit-tuning').disabled = track.drums;
-  const base = track.kind === 'bass' ? [28, 33, 38, 43] : [40, 45, 50, 55, 59, 64];
-  const standard = track.pitches.every((pitch, i) => pitch === base[i]);
-  const dropD = track.pitches.every((pitch, i) => pitch === base[i] - (i === 0 ? 2 : 0));
-  $('edit-tuning').value = standard ? 'standard' : dropD ? 'drop-d' : 'custom';
+  renderTuning(track);
   $('add-track').disabled = draft.tracks.length >= 15;
   $('add-measure').disabled = $('insert-measure').disabled = draft.measures >= 256;
   $('remove-measure').disabled = draft.measures <= 1;
@@ -157,6 +155,7 @@ export function renderGrid(state: Session, keys: GridKeys, commit: Commit) {
   table.append(head);
 
   table.append(renderTempoRow(state, columns, bar.start, commit));
+  if (!track.drums) table.append(instrumentRow(track, columns, editMeasure, bar.start, commit));
   const appendTextRow = (line: string) => {
     if (
       !(track.texts ?? []).some(
@@ -200,7 +199,7 @@ export function renderGrid(state: Session, keys: GridKeys, commit: Commit) {
       const drumButtons = track.drums && !draft.source;
 
       const name =
-        (track.drums ? label.textContent : 'String ' + (string + 1)) +
+        (track.drums ? label.textContent : 'String ' + (track.pitches.length - string)) +
         ' column ' +
         (columnIndex + 1);
       const control = noteControl(track, string, step, name, drumButtons, commit);

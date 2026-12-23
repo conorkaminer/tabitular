@@ -6,13 +6,24 @@ export const DRUMS = [
   { pitch: 49, label: 'Crash' },
   { pitch: 51, label: 'Ride' },
 ];
+export function presetPitches(kind, preset = 'standard') {
+  const pitches = kind === 'bass' ? [28, 33, 38, 43] : [40, 45, 50, 55, 59, 64];
+  if (preset === 'drop-d') pitches[0] -= 2;
+  return pitches;
+}
+
+export function setTuning(track, pitches) {
+  if (track.drums || pitches.length !== track.pitches.length)
+    throw Error('Choose one pitch per string on a guitar or bass track.');
+  if (pitches.some((p) => !Number.isInteger(p) || p < 0 || p > 127))
+    throw Error('Open string pitches must be between C−1 and G9.');
+  if (pitches.every((p, i) => p === track.pitches[i])) return false;
+  track.pitches = [...pitches];
+  return true;
+}
+
 export function newTrack(kind, measures) {
-  const pitches =
-    kind === 'bass'
-      ? [28, 33, 38, 43]
-      : kind === 'drums'
-        ? [0, 0, 0, 0, 0, 0]
-        : [40, 45, 50, 55, 59, 64];
+  const pitches = kind === 'drums' ? [0, 0, 0, 0, 0, 0] : presetPitches(kind);
   return {
     kind,
     program: kind === 'bass' ? 34 : kind === 'drums' ? 0 : 30,
@@ -193,6 +204,7 @@ export function gridColumns(draft, index, track, spacing) {
     const beat = offset / spacing;
     if (
       Math.abs(beat - Math.round(beat)) < 1e-8 ||
+      track.changes?.some((c) => c.effect === 4 && c.space === step) ||
       track.texts?.some((text) => text.space === step) ||
       track.grid.some((row) => row[step] != null) ||
       draft.tracks.some((t) =>
@@ -204,7 +216,7 @@ export function gridColumns(draft, index, track, spacing) {
   return columns;
 }
 
-function prepareStructure(draft) {
+export function prepareStructure(draft) {
   if (draft.structureEdited) return;
   draft.tracks.forEach((track, index) => {
     track.sourceIndex = index;
@@ -350,4 +362,21 @@ export function clearTrackEffects(draft, index, step) {
   // Imported containers otherwise re-use the original non-tempo effect records.
   if (draft.encoding) prepareStructure(draft);
   track.changes = track.changes.filter((c) => c.space !== step);
+}
+
+export function setInstrumentChange(track, space, program) {
+  if (!Number.isInteger(space) || space < 0 || space >= track.grid[0].length)
+    throw Error('Invalid instrument position.');
+  if (program !== null && (!Number.isInteger(program) || program < 0 || program > 127))
+    throw Error('Invalid MIDI program.');
+  const matches = (c) => c.effect === 4 && c.space === space;
+  const changes = track.changes ?? [];
+  const previous = changes.findLast(matches);
+  track.changes = changes.filter((c) => !matches(c));
+  if (program !== null) {
+    // Preserve any flags in the imported value above the seven program bits.
+    const value = (previous?.value & ~127) | program;
+    track.changes.push({ space, start: track.times?.[space] ?? space, effect: 4, value });
+    track.changes.sort((a, b) => a.space - b.space);
+  }
 }

@@ -1,5 +1,13 @@
 type Controls = {
-  input: 'file' | 'tempo' | 'seek' | 'zoom' | 'new-title' | 'new-tempo' | 'new-measures';
+  input:
+    | 'bar-all'
+    | 'file'
+    | 'tempo'
+    | 'seek'
+    | 'zoom'
+    | 'new-title'
+    | 'new-tempo'
+    | 'new-measures';
   select:
     | 'output'
     | 'new-template'
@@ -9,6 +17,8 @@ type Controls = {
     | 'add-kind';
   button:
     | 'export'
+    | 'copy-bars'
+    | 'paste-bars'
     | 'undo'
     | 'redo'
     | 'add-track'
@@ -17,9 +27,9 @@ type Controls = {
     | 'remove-measure'
     | 'zoom-out'
     | 'zoom-in';
-  dialog: 'new-dialog';
+  dialog: 'new-dialog' | 'tuning-dialog';
   output: 'zoom-value';
-  form: 'new-form';
+  form: 'new-form' | 'tuning-form';
 };
 type Elements = { [Tag in keyof Controls as Controls[Tag]]: HTMLElementTagNameMap[Tag] };
 

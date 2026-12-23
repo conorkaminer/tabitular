@@ -101,7 +101,7 @@ export class SoundbankPlayer {
     return this.buffers.get(key);
   }
 
-  async prepare(tracks, choices) {
+  async prepare(tracks, choices = []) {
     const jobs = new Map();
     tracks.forEach((track, i) => {
       for (const note of track.notes) {

@@ -2,6 +2,7 @@ import { addTrack, changeMeasure, enableTriplets, removeTrack, toSong } from '..
 import { BANKS } from '../static/soundbanks.mjs';
 import { createTransport } from './playback/transport';
 import { createSession, syncMixer, type Draft } from './session';
+import { bindBarClipboard } from './ui/bar-clipboard';
 import { $, error } from './ui/dom';
 import { createDraftHistory } from './ui/draft-history';
 import { bindFiles } from './ui/files';
@@ -10,6 +11,7 @@ import { createGridKeys } from './ui/grid-keys';
 import { renderTracks } from './ui/mixer';
 import { createScoreView } from './ui/score';
 import { bindShortcuts } from './ui/shortcuts';
+import { bindTuning } from './ui/tuning';
 import { bindViewControls, updateTitles } from './ui/view-controls';
 
 export function initializeApp() {
@@ -25,14 +27,18 @@ export function initializeApp() {
     signal,
   );
 
+  const bars = bindBarClipboard(state, commitStructure);
+
   function renderScore() {
     if (!state.song) return;
     renderGrid(state, keys, commit);
     updateTitles();
-    score.render((track, measure) => {
+    score.render((track, measure, extend) => {
+      if (extend) return bars.update(measure);
       select(track, measure);
       if (measure !== undefined) transport.seekMeasure(measure);
     });
+    bars.update();
     transport.update();
   }
 
@@ -42,7 +48,8 @@ export function initializeApp() {
   }
 
   function select(track: number, measure = state.editMeasure) {
-    if (track === state.selected && measure === state.editMeasure) return;
+    bars.clearRange();
+    if (track === state.selected && measure === state.editMeasure) return bars.update();
     const changedTrack = track !== state.selected;
     state.selected = track;
     state.editMeasure = measure;
@@ -51,6 +58,7 @@ export function initializeApp() {
   }
 
   function rebuild(resetMixer = false) {
+    bars.clearRange();
     keys.reset();
     transport.stop();
     const { draft } = state;
@@ -82,6 +90,8 @@ export function initializeApp() {
   }
 
   function open(draft: Draft) {
+    $('tuning-dialog').close();
+    bars.reset();
     state.draft = draft;
     state.selected = state.editMeasure = 0;
     $('edit-resolution').value = '1';
@@ -172,13 +182,7 @@ export function initializeApp() {
       addTrack(draft, $('add-kind').value);
       state.selected = draft.tracks.length - 1;
     });
-  $('edit-tuning').onchange = () =>
-    editStructure((draft) => {
-      const track = draft.tracks[state.selected];
-      const base = track.kind === 'bass' ? 28 : 40;
-      track.pitches[0] = base - ($('edit-tuning').value === 'drop-d' ? 2 : 0);
-    });
-
+  bindTuning(state, commitStructure);
   bindFiles(state, open, signal);
   bindShortcuts(state, transport, keys, history.restore, signal);
   bindViewControls(renderScore, signal);
